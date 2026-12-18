@@ -89,6 +89,45 @@ export function profilePath(base: string, device: DeviceType): string | null {
 	return match?.Name ?? null;
 }
 
+/** The control a layout entry places, without where: `Keypad com.bad-duck.teamscontrol.mute`. */
+function controlOf(placement: string): string {
+	const [controller, , action] = placement.split(" ");
+	return `${controller} ${action}`;
+}
+
+/** How many of `expected`'s controls `placed` also has, wherever they sit, counting repeats. */
+function sharedControls(placed: readonly string[], expected: readonly string[]): number {
+	const remaining = new Map<string, number>();
+	for (const entry of expected) {
+		const control = controlOf(entry);
+		remaining.set(control, (remaining.get(control) ?? 0) + 1);
+	}
+	let shared = 0;
+	for (const entry of placed) {
+		const control = controlOf(entry);
+		const left = remaining.get(control) ?? 0;
+		if (left === 0) continue;
+		remaining.set(control, left - 1);
+		shared++;
+	}
+	return shared;
+}
+
+/**
+ * How alike two layouts are: the controls they share over all the controls
+ * either has (Jaccard, counting repeats), or 0 when neither has any.
+ *
+ * Where a control sits is deliberately ignored. Rearranging a bundled profile is
+ * the most natural customization there is, and comparing positions turned it
+ * into "never arrived": 1 key of 13 left in place scored 0.04, and following
+ * paused for every later meeting (#71).
+ */
+export function layoutSimilarity(placed: readonly string[], expected: readonly string[]): number {
+	const shared = sharedControls(placed, expected);
+	const union = placed.length + expected.length - shared;
+	return union === 0 ? 0 : shared / union;
+}
+
 /**
  * Breathing room between profile changes.
  *
@@ -136,6 +175,19 @@ export type ProfileSettings = {
 	pptProfilePending?: { device: string; profile: string };
 };
 
+type PendingRequest = NonNullable<ProfileSettings["pptProfilePending"]>;
+
+/** A saved request, or undefined when the value is not one this build can act on. */
+function asPendingRequest(value: unknown): PendingRequest | undefined {
+	if (typeof value !== "object" || value === null) return undefined;
+	const { device, profile } = value as Record<string, unknown>;
+	return typeof device === "string" && typeof profile === "string" ? { device, profile } : undefined;
+}
+
+function requestKey(request: PendingRequest): string {
+	return `${request.device}\n${request.profile}`;
+}
+
 /**
  * Which profile a meeting state calls for, or null to hand the deck back.
  *
@@ -173,6 +225,13 @@ export class ProfileSwitcher {
 	 */
 	readonly #held = new Set<string>();
 	readonly #restoring = new Set<string>();
+
+	/** The request the restart guard is saved for, while it is saved. */
+	#awaited: PendingRequest | undefined;
+	/** Watches the awaited request's deck while following is paused on it; see {@link ProfileSwitcher.#awaitArrival}. */
+	#arrival: { dispose(): void } | undefined;
+	/** The last request resumed by a late arrival, so one that keeps failing resumes only once. */
+	#resumed: string | undefined;
 
 	/** Serializes profile changes; see {@link ProfileSwitcher.enqueue}. */
 	#queue: Promise<void> = Promise.resolve();
@@ -228,10 +287,12 @@ export class ProfileSwitcher {
 		if (this.#epoch === 0) {
 			this.#enabled = settings["pptAutoProfile"] === true;
 			this.#pending = settings["pptProfilePending"] !== undefined;
+			this.#awaited = asPendingRequest(settings["pptProfilePending"]);
 			if (this.#pending) this.#pause("A previous profile change was not confirmed");
 		}
 		this.#apply();
 		void this.#publish();
+		this.#awaitArrival();
 	}
 
 	async setEnabled(enabled: boolean): Promise<{ ok: boolean; error?: string }> {
@@ -239,6 +300,7 @@ export class ProfileSwitcher {
 		this.#enabled = enabled;
 		this.#paused = true;
 		this.#current.clear();
+		this.#stopAwaiting();
 		try {
 			await this.#enqueue(async () => {
 				await updateGlobalSettings((settings) => {
@@ -248,7 +310,11 @@ export class ProfileSwitcher {
 				});
 				if (epoch !== this.#epoch) return;
 				this.#loaded = true;
-				if (enabled) this.#pending = false;
+				if (enabled) {
+					this.#pending = false;
+					this.#awaited = undefined;
+					this.#resumed = undefined;
+				}
 				this.#error = undefined;
 				this.#paused = false;
 				logger.info(`Meeting profiles ${enabled ? "enabled" : "disabled"}`);
@@ -328,24 +394,23 @@ export class ProfileSwitcher {
 		return device !== undefined && wanted !== null && profilePath(wanted, device.type) === profile;
 	}
 
-	/** This plugin's keys and dials on a deck, or null while any of them has no position yet. */
-	#visible(id: string): Set<string> | null {
-		const visible = new Set<string>();
+	/**
+	 * This plugin's keys and dials laid out on a deck, as layout entries.
+	 *
+	 * A key inside a Multi Action has no coordinates - it is part of another key
+	 * rather than laid out anywhere - so it is left out. Treating it as a key
+	 * still waiting for its position made the whole deck unreadable, and a deck
+	 * carrying one could never confirm a switch at all.
+	 */
+	#placed(id: string): string[] {
+		const placed: string[] = [];
 		for (const action of streamDeck.actions) {
 			if (action.device.id !== id) continue;
 			const position = action.coordinates;
-			if (!position) return null;
-			visible.add(`${action.controllerType} ${position.column},${position.row} ${action.manifestId}`);
+			if (!position) continue;
+			placed.push(`${action.controllerType} ${position.column},${position.row} ${action.manifestId}`);
 		}
-		return visible;
-	}
-
-	/** Shared placements over all placements (Jaccard), 0 when nothing is known. */
-	static #similarity(visible: Set<string>, expected: readonly string[]): number {
-		let shared = 0;
-		for (const entry of expected) if (visible.has(entry)) shared++;
-		const union = visible.size + expected.length - shared;
-		return union === 0 ? 0 : shared / union;
+		return placed;
 	}
 
 	/**
@@ -353,22 +418,24 @@ export class ProfileSwitcher {
 	 *
 	 * An exact match is not required: a user who moves, adds or removes a key
 	 * still has the profile installed, and treating that as "not arrived" paused
-	 * following for every later meeting (#52). It must still share at least half
-	 * of its placements with the request, and be closer to it than to any other
-	 * bundled layout for that deck, so a deck left showing the previous meeting
-	 * layout behind an install prompt is never mistaken for the new one.
+	 * following for every later meeting (#52, #71). Which controls are on the
+	 * deck decides it, not where they are. They must still make up at least
+	 * half of the request's and the deck's controls combined, and be closer to
+	 * the request than to any other bundled layout for that deck, so a deck
+	 * left showing the previous meeting layout behind an install prompt is
+	 * never mistaken for the new one.
 	 */
 	#recognizes(id: string, profile: string): boolean {
 		const expected = layouts[profile];
-		const visible = this.#visible(id);
 		const device = [...streamDeck.devices].find((item) => item.id === id);
-		if (!expected || !visible || !device) return false;
-		const score = ProfileSwitcher.#similarity(visible, expected);
+		if (!expected || !device) return false;
+		const placed = this.#placed(id);
+		const score = layoutSimilarity(placed, expected);
 		if (score < 0.5) return false;
 		for (const base of [MEETING, ATTENDEE, PRESENTER]) {
 			const other = profilePath(base, device.type);
 			if (other === null || other === profile || !layouts[other]) continue;
-			if (ProfileSwitcher.#similarity(visible, layouts[other]) >= score) return false;
+			if (layoutSimilarity(placed, layouts[other]) >= score) return false;
 		}
 		return true;
 	}
@@ -376,16 +443,19 @@ export class ProfileSwitcher {
 	/** What the deck showed instead, for the log when a request is not confirmed. */
 	#describe(id: string, profile: string): string {
 		const expected = layouts[profile] ?? [];
-		const visible = this.#visible(id);
-		if (!visible) return "keys without positions";
-		const shared = expected.filter((entry) => visible.has(entry)).length;
-		return `${visible.size} plugin keys visible, ${shared} of ${expected.length} in place`;
+		const placed = this.#placed(id);
+		const positions = new Set(placed);
+		const present = sharedControls(placed, expected);
+		const inPlace = expected.filter((entry) => positions.has(entry)).length;
+		let grouped = 0;
+		for (const action of streamDeck.actions) {
+			if (action.device.id === id && !action.coordinates) grouped++;
+		}
+		return `${placed.length} plugin keys visible, ${present} of ${expected.length} expected controls present`
+			+ `, ${inPlace} in place${grouped ? `, ${grouped} more inside Multi Actions` : ""}`;
 	}
 
-	async #savePending(
-		pending?: NonNullable<ProfileSettings["pptProfilePending"]>,
-		canConfirm?: () => boolean
-	): Promise<void> {
+	async #savePending(pending?: PendingRequest, canConfirm?: () => boolean): Promise<void> {
 		await updateGlobalSettings((settings) => {
 			// Recheck the monitored quiet window after the asynchronous read, before sending the clear.
 			if (canConfirm && !canConfirm()) {
@@ -397,7 +467,84 @@ export class ProfileSwitcher {
 			return next;
 		});
 		this.#pending = pending !== undefined;
+		this.#awaited = pending;
 		await this.#publish();
+	}
+
+	/**
+	 * Watches the deck a paused request was sent to, and resumes following once
+	 * that deck is seen showing the requested layout after all.
+	 *
+	 * Nine seconds is not always long enough to see an arrival: an install
+	 * prompt can be answered later than that, and a layout can come up only
+	 * when an app-specific profile or the user puts it on screen. Seeing it
+	 * later is the same evidence the observation looks for - the profile is
+	 * installed - so it clears the guard just as an arrival in time would.
+	 * That also releases a pause an earlier build left on a customized layout.
+	 * A cancelled or deleted profile is never seen, so it stays paused, and a
+	 * request resumed this way that still cannot be confirmed is not resumed
+	 * a second time.
+	 */
+	#awaitArrival(): void {
+		const awaited = this.#awaited;
+		if (this.#arrival || !awaited || !this.#enabled || !this.#paused || !this.#pending) return;
+		if (this.#resumed === requestKey(awaited)) return;
+
+		let timer: NodeJS.Timeout | undefined;
+		const check = (): void => {
+			if (timer) clearTimeout(timer);
+			timer = setTimeout(() => {
+				timer = undefined;
+				this.#resumeIfArrived(awaited).catch(() => {});
+			}, SETTLE_MS);
+		};
+		const onEvent = (ev: { action: { device: { id: string } } }): void => {
+			if (ev.action.device.id === awaited.device) check();
+		};
+		const subscriptions = [
+			streamDeck.actions.onWillAppear(onEvent),
+			streamDeck.actions.onWillDisappear(onEvent)
+		];
+		this.#arrival = {
+			dispose: () => {
+				if (timer) clearTimeout(timer);
+				for (const subscription of subscriptions) subscription.dispose();
+			}
+		};
+		// It may be on screen already, with nothing left to announce it.
+		check();
+	}
+
+	#stopAwaiting(): void {
+		this.#arrival?.dispose();
+		this.#arrival = undefined;
+	}
+
+	async #resumeIfArrived(awaited: PendingRequest): Promise<void> {
+		const epoch = this.#epoch;
+		const arrived = (): boolean => this.#awaited === awaited && epoch === this.#epoch
+			&& this.#enabled && this.#paused && this.#pending
+			&& this.#recognizes(awaited.device, awaited.profile);
+		if (!arrived()) return;
+		await this.#enqueue(async () => {
+			if (!arrived()) return;
+			try {
+				await this.#savePending(undefined, arrived);
+			} catch (err) {
+				// It changed again during the settings write; keep watching.
+				logger.debug(`Profile following stays paused: ${String(err)}`);
+				return;
+			}
+			this.#stopAwaiting();
+			this.#resumed = requestKey(awaited);
+			this.#paused = false;
+			this.#error = undefined;
+			// Re-send even a target already chosen: only the plugin's own switch holds the deck.
+			this.#current.clear();
+			logger.info(`${awaited.device} is showing "${awaited.profile}"; automatic profile following resumed`);
+			await this.#publish();
+			this.#apply();
+		});
 	}
 
 	async #switch(id: string, profile: string, epoch: number): Promise<void> {
@@ -426,15 +573,18 @@ export class ProfileSwitcher {
 					this.#pause(
 						`Could not confirm ${id} -> "${profile}" inside ${INSTALL_GAP_MS}ms (${this.#describe(id, profile)})`
 					);
+					this.#awaitArrival();
 					return;
 				}
 				await this.#savePending(undefined, observation.isStable);
+				if (this.#resumed === requestKey({ device: id, profile })) this.#resumed = undefined;
 				logger.info(`${id} -> "${profile}" (${took}ms)`);
 			} finally {
 				observation.stop();
 			}
 		} catch (err) {
 			this.#pause(`Could not switch ${id} to "${profile}": ${String(err)}`);
+			this.#awaitArrival();
 		} finally {
 			this.#apply();
 		}

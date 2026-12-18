@@ -219,21 +219,25 @@ plugin.
 does not settle within nine seconds, automatic following pauses across meetings, reconnects
 and plugin restarts. The SDK cannot tell whether you cancelled an install or
 deleted a profile, so the plugin does not keep retrying. A bundled profile you
-have customized still counts as arrived, as long as most of its keys are where
-the plugin put them, so editing the layout does not pause following.
-Your existing layouts and manual controls are left alone. Close any outstanding
-install prompt, then turn **Follow the meeting between profiles** off and on
-when you want to retry. A paused request is still handed back when the meeting
-ends, but it is never sent again automatically.
+have customized still counts as arrived as long as it keeps at least half of its
+controls, wherever you put them, so rearranging, adding or removing keys does not
+pause following.
+Your existing layouts and manual controls are left alone. A paused request is
+still handed back when the meeting ends. It is sent again only once the deck is
+seen showing that profile, for example after you accept an install prompt late or
+an app-specific profile brings it up, because that shows it is installed.
+Otherwise close any outstanding install prompt, then turn **Follow the meeting
+between profiles** off and on when you want to retry.
 
 Stream Deck can still show one prompt when a switch targets a missing or
 unrecognized bundled profile; the SDK provides no quiet existence check.
 An unconfirmed request does not trigger further automatic install attempts.
 
-Following recognizes the bundled layout by its action types and positions, not
-its icons or key settings. Rearranging or removing controls can therefore pause
-following even after a successful switch; leave following off to use a custom
-layout manually.
+Following recognizes the bundled layout by which of the plugin's keys and dials
+it holds, not by their positions, icons or key settings, and ignores keys inside
+a Multi Action. Replacing most of a layout's controls can therefore still pause
+following after a successful switch; leave following off to use a heavily
+customized layout manually.
 
 ### Every deck, and what it gets
 
@@ -687,14 +691,17 @@ A few operational notes:
   operation is already in progress`. Each named request is saved before it is
   sent and cleared after the requested layout has remained recognizable and quiet
   for 400 ms, or the user explicitly retries. Recognizable means the deck's plugin
-  placements (controller, position, action) and the bundled layout's share at least
-  half of their combined placements, and are closer to that layout than to the deck's other bundled
-  layouts, so a customized profile still confirms (#52) but the previous meeting
-  layout left on screen behind an install prompt does not. The layout is checked again after
-  reading settings, immediately before clearing the guard. If the layout does
-  not settle within nine seconds, following pauses
-  across meetings and restarts until the
-  user explicitly disables and re-enables it. An unrelated key appearing is not
+  controls (controller and action, wherever they are placed, leaving out Multi
+  Action members) and the bundled layout's share at least half of their combined
+  controls, and are closer to that layout than to the deck's other bundled
+  layouts, so a customized or rearranged profile still confirms (#52, #71) but the
+  previous meeting layout left on screen behind an install prompt does not. The
+  layout is checked again after reading settings, immediately before clearing the
+  guard. If the layout does not settle within nine seconds, following pauses
+  across meetings and restarts until the deck is later seen showing that layout,
+  recognizable and quiet for 400 ms, or the user explicitly disables and
+  re-enables it. A request resumed by a late sighting that still cannot be
+  confirmed is not resumed again. An unrelated key appearing is not
   proof of installation. `AutoInstall: false` also prevents install-time prompts.
 - **Stream Deck re-reads the manifest when the app starts**, not when plugin
   files change, so a newly declared profile needs an app restart to be noticed.

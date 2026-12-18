@@ -99,7 +99,7 @@ function following(enabled: boolean): void {
 	}
 }
 
-function showLayout(device: string, profile?: string): void {
+function showLayout(device: string, profile?: string, arrangement: "bundled" | "rearranged" = "bundled"): void {
 	for (const [id, action] of [...mocks.visible]) {
 		if (action.device.id !== device) continue;
 		mocks.visible.delete(id);
@@ -116,18 +116,41 @@ function showLayout(device: string, profile?: string): void {
 	const page = JSON.parse(entry.getData().toString("utf8")) as {
 		Controllers: { Type: string; Actions: Record<string, { UUID: string }> | null }[];
 	};
+	const placed: { manifestId: string; controllerType: string; column: number; row: number }[] = [];
 	for (const controller of page.Controllers) {
-		for (const [position, placed] of Object.entries(controller.Actions ?? {})) {
-			if (!placed.UUID.startsWith("com.bad-duck.teamscontrol.")) continue;
+		for (const [position, action] of Object.entries(controller.Actions ?? {})) {
+			if (!action.UUID.startsWith("com.bad-duck.teamscontrol.")) continue;
 			const [column, row] = position.split(",").map(Number);
-			const action: VisibleAction = {
-				id: `action-${++mocks.nextId}`, device: { id: device },
-				manifestId: placed.UUID, controllerType: controller.Type, coordinates: { column, row }
-			};
-			mocks.visible.set(action.id, action);
-			for (const fn of [...mocks.appear]) fn({ action });
+			placed.push({ manifestId: action.UUID, controllerType: controller.Type, column, row });
 		}
 	}
+	if (arrangement === "rearranged") {
+		// As reported in #71: every key but one moved, here each to the next one's place.
+		const keys = placed.filter((item) => item.controllerType === "Keypad");
+		const positions = keys.map(({ column, row }) => ({ column, row }));
+		for (let index = 1; index < keys.length; index++) {
+			Object.assign(keys[index], positions[index + 1 < keys.length ? index + 1 : 1]);
+		}
+	}
+	for (const { manifestId, controllerType, column, row } of placed) {
+		const action: VisibleAction = {
+			id: `action-${++mocks.nextId}`, device: { id: device },
+			manifestId, controllerType, coordinates: { column, row }
+		};
+		mocks.visible.set(action.id, action);
+		for (const fn of [...mocks.appear]) fn({ action });
+	}
+}
+
+/** A Teams key inside a Multi Action, which Stream Deck reports without coordinates. */
+function addMultiActionMember(device: string): VisibleAction {
+	const action: VisibleAction = {
+		id: `member-${++mocks.nextId}`, device: { id: device },
+		manifestId: "com.bad-duck.teamscontrol.camera", controllerType: "Keypad", coordinates: undefined
+	};
+	mocks.visible.set(action.id, action);
+	for (const fn of [...mocks.appear]) fn({ action });
+	return action;
 }
 
 function addExtraControl(): VisibleAction {
@@ -469,6 +492,11 @@ describe("automatic profile installation policy", () => {
 		await change(presenting);
 		expect(mocks.switch).toHaveBeenCalledOnce();
 		expect(mocks.global.pptProfilePending).toBeDefined();
+		// Only the watch for a late arrival remains, and turning following off ends it.
+		expect(mocks.appear.size).toBe(1);
+		expect(mocks.disappear.size).toBe(1);
+		following(false);
+		await vi.advanceTimersByTimeAsync(1000);
 		expect(mocks.appear.size).toBe(0);
 		expect(mocks.disappear.size).toBe(0);
 	});
@@ -599,10 +627,16 @@ describe("automatic profile installation policy", () => {
 		await vi.advanceTimersByTimeAsync(500);
 		addExtraControl();
 		release();
-		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(0);
+		// The stale confirmation does not clear the guard...
 		expect(mocks.global.pptProfilePending).toBeDefined();
-		await change(presenting);
 		expect(mocks.switch).toHaveBeenCalledOnce();
+		// ...seeing the layout settle again afterwards does, and the deck is claimed again.
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(mocks.global.pptProfilePending).toBeUndefined();
+		expect(mocks.switch.mock.calls).toEqual([["deck", profilePath(MEETING, 0)], ["deck", profilePath(MEETING, 0)]]);
+		await change(presenting);
+		expect(mocks.switch).toHaveBeenLastCalledWith("deck", profilePath(PRESENTER, 0));
 	});
 
 	it("does not clear the guard if the layout changed and rematched during the settings read", async () => {
@@ -621,10 +655,14 @@ describe("automatic profile installation policy", () => {
 		mocks.visible.delete(extra.id);
 		for (const fn of [...mocks.disappear]) fn({ action: extra });
 		release();
-		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(0);
 		expect(mocks.global.pptProfilePending).toBeDefined();
-		await change(presenting);
 		expect(mocks.switch).toHaveBeenCalledOnce();
+		// Only once it has stayed put for the settle time is the arrival accepted.
+		await vi.advanceTimersByTimeAsync(300);
+		expect(mocks.global.pptProfilePending).toBeDefined();
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(mocks.global.pptProfilePending).toBeUndefined();
 	});
 
 	it("does not clear an expired confirmation after a delayed settings read and releases its observers", async () => {
@@ -641,10 +679,13 @@ describe("automatic profile installation policy", () => {
 		expect(mocks.appear.size).toBe(0);
 		expect(mocks.disappear.size).toBe(0);
 		release();
-		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(0);
 		expect(mocks.global.pptProfilePending).toBeDefined();
-		await change(presenting);
 		expect(mocks.switch).toHaveBeenCalledOnce();
+		// The layout is still on screen, which is evidence enough to resume.
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(mocks.global.pptProfilePending).toBeUndefined();
+		expect(mocks.switch).toHaveBeenCalledTimes(2);
 	});
 
 	it("waits for the layout to stabilize after a temporary extra key disappears", async () => {
@@ -675,5 +716,189 @@ describe("automatic profile installation policy", () => {
 			["deck", profilePath(MEETING, type)], ["deck", profilePath(PRESENTER, type)], ["deck"]
 		]);
 		expect(mocks.global.pptProfilePending).toBeUndefined();
+	});
+
+	it.each([0, 1, 2, 7, 9, 13])("recognizes rearranged layouts on device type %s (#71)", async (type) => {
+		mocks.devices[0].type = type;
+		mocks.switch.mockImplementation(async (device: string, profile?: string) => {
+			showLayout(device, profile, "rearranged");
+		});
+		await start();
+		await vi.advanceTimersByTimeAsync(1000);
+		await change(presenting);
+		await change({ states: { "ppt-live": true }, context: { "ppt.role": "attendee" } });
+		await change({ states: {}, context: {} });
+		await change({ inMeeting: false });
+		expect(mocks.switch.mock.calls).toEqual([
+			["deck", profilePath(MEETING, type)], ["deck", profilePath(PRESENTER, type)],
+			["deck", profilePath(ATTENDEE, type)], ["deck", profilePath(MEETING, type)], ["deck"]
+		]);
+		expect(mocks.global.pptProfilePending).toBeUndefined();
+		expect(mocks.warn).not.toHaveBeenCalled();
+	});
+
+	it("keeps following a rearranged profile in every meeting and hands it back each time (#71)", async () => {
+		mocks.switch.mockImplementation(async (device: string, profile?: string) => {
+			showLayout(device, profile, "rearranged");
+		});
+		await start();
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(mocks.global.pptProfilePending).toBeUndefined();
+		await change({ inMeeting: false });
+		await vi.advanceTimersByTimeAsync(5000);
+		await change({ inMeeting: true });
+		await vi.advanceTimersByTimeAsync(10_000);
+		await change({ inMeeting: false });
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(mocks.switch.mock.calls).toEqual([
+			["deck", profilePath(MEETING, 0)], ["deck"], ["deck", profilePath(MEETING, 0)], ["deck"]
+		]);
+		expect(mocks.warn).not.toHaveBeenCalled();
+	});
+
+	it("claims a rearranged Mini layout an app-specific profile already shows, in every meeting (#52)", async () => {
+		mocks.devices[0].type = 1;
+		showLayout("deck", profilePath(MEETING, 1)!, "rearranged");
+		mocks.switch.mockImplementation(async (device: string, profile?: string) => {
+			if (profile === undefined) showLayout(device);
+		});
+		await start();
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(mocks.global.pptProfilePending).toBeUndefined();
+		await change({ inMeeting: false });
+		showLayout("deck", profilePath(MEETING, 1)!, "rearranged");
+		await change({ inMeeting: true });
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(mocks.switch.mock.calls).toEqual([
+			["deck", profilePath(MEETING, 1)], ["deck"], ["deck", profilePath(MEETING, 1)]
+		]);
+		expect(mocks.global.pptProfilePending).toBeUndefined();
+		expect(mocks.warn).not.toHaveBeenCalled();
+	});
+
+	it.each([0, 13])("does not mistake a rearranged meeting layout for a missing PowerPoint layout on device type %s", async (type) => {
+		mocks.devices[0].type = type;
+		mocks.switch.mockImplementation(async (device: string, profile?: string) => {
+			if (mocks.land || profile === undefined) showLayout(device, profile, "rearranged");
+		});
+		await start();
+		await vi.advanceTimersByTimeAsync(1000);
+		mocks.land = false;
+		await change({ states: { "ppt-live": true }, context: { "ppt.role": "attendee" } });
+		await vi.advanceTimersByTimeAsync(10_000);
+		await change({ states: {}, context: {} });
+		await change(presenting);
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(mocks.switch.mock.calls).toEqual([
+			["deck", profilePath(MEETING, type)], ["deck", profilePath(ATTENDEE, type)]
+		]);
+		expect(mocks.global.pptProfilePending).toEqual({ device: "deck", profile: profilePath(ATTENDEE, type) });
+		expect(mocks.warn).toHaveBeenCalledWith(expect.stringContaining("expected controls present"));
+	});
+
+	it("confirms a layout that also carries a Teams key inside a Multi Action (#71)", async () => {
+		mocks.switch.mockImplementation(async (device: string, profile?: string) => {
+			showLayout(device, profile);
+			if (profile) addMultiActionMember(device);
+		});
+		await start();
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(mocks.global.pptProfilePending).toBeUndefined();
+		await change(presenting);
+		await change({ inMeeting: false });
+		expect(mocks.switch.mock.calls).toEqual([
+			["deck", profilePath(MEETING, 0)], ["deck", profilePath(PRESENTER, 0)], ["deck"]
+		]);
+		expect(mocks.warn).not.toHaveBeenCalled();
+	});
+
+	it("resumes on its own when an install is accepted after the observation budget", async () => {
+		mocks.land = false;
+		await start();
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(mocks.global.pptProfilePending).toBeDefined();
+		// The prompt is answered late, and Stream Deck installs and shows the profile.
+		mocks.land = true;
+		showLayout("deck", profilePath(MEETING, 0)!);
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(mocks.global.pptProfilePending).toBeUndefined();
+		expect(mocks.publish.mock.lastCall?.[0]).toMatchObject({ paused: false, error: "" });
+		// Claimed again, because only the plugin's own switch holds the deck, then followed.
+		expect(mocks.switch.mock.calls).toEqual([["deck", profilePath(MEETING, 0)], ["deck", profilePath(MEETING, 0)]]);
+		await change(presenting);
+		expect(mocks.switch).toHaveBeenLastCalledWith("deck", profilePath(PRESENTER, 0));
+	});
+
+	it("releases an earlier build's pause once the deck shows that profile, without toggling (#71)", async () => {
+		mocks.global.pptProfilePending = { device: "deck", profile: profilePath(MEETING, 0)! };
+		mocks.state = { ...EMPTY_STATE, teamsRunning: true, inMeeting: false };
+		mocks.switch.mockImplementation(async (device: string, profile?: string) => {
+			showLayout(device, profile, "rearranged");
+		});
+		await start();
+		await change({ inMeeting: true });
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(mocks.switch).not.toHaveBeenCalled();
+		await change({ inMeeting: false });
+		// An app-specific profile, or the user, puts the customized meeting layout on screen.
+		showLayout("deck", profilePath(MEETING, 0)!, "rearranged");
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(mocks.global.pptProfilePending).toBeUndefined();
+		await change({ inMeeting: true });
+		await vi.advanceTimersByTimeAsync(10_000);
+		await change({ inMeeting: false });
+		expect(mocks.switch.mock.calls).toEqual([["deck", profilePath(MEETING, 0)], ["deck"]]);
+		// Only the pause it started with was ever reported.
+		expect(mocks.warn).toHaveBeenCalledOnce();
+	});
+
+	it("does not resume a paused request when a different layout appears", async () => {
+		mocks.land = false;
+		await start();
+		await vi.advanceTimersByTimeAsync(10_000);
+		showLayout("deck", profilePath(PRESENTER, 0)!, "rearranged");
+		showLayout("other-deck", profilePath(MEETING, 0)!);
+		await vi.advanceTimersByTimeAsync(5000);
+		await change(presenting);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(mocks.switch).toHaveBeenCalledOnce();
+		expect(mocks.global.pptProfilePending).toEqual({ device: "deck", profile: profilePath(MEETING, 0) });
+	});
+
+	it("does not resume a paused request while following is off", async () => {
+		mocks.land = false;
+		await start();
+		await vi.advanceTimersByTimeAsync(10_000);
+		following(false);
+		await vi.advanceTimersByTimeAsync(1000);
+		showLayout("deck", profilePath(MEETING, 0)!);
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(mocks.global.pptProfilePending).toBeDefined();
+		expect(mocks.switch.mock.calls).toEqual([["deck", profilePath(MEETING, 0)], ["deck"]]);
+		expect(mocks.appear.size).toBe(0);
+	});
+
+	it("resumes a late arrival only once while it still cannot be confirmed", async () => {
+		mocks.land = false;
+		await start();
+		await vi.advanceTimersByTimeAsync(10_000);
+		// From here on, every request leaves the deck changing for longer than the budget.
+		mocks.switch.mockImplementation(async () => {
+			const timer = setInterval(() => {
+				const extra = addExtraControl();
+				mocks.visible.delete(extra.id);
+				for (const fn of [...mocks.disappear]) fn({ action: extra });
+			}, 300);
+			setTimeout(() => clearInterval(timer), 12_000);
+		});
+		showLayout("deck", profilePath(MEETING, 0)!);
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(mocks.switch).toHaveBeenCalledTimes(2);
+		expect(mocks.global.pptProfilePending).toBeDefined();
+		showLayout("deck");
+		showLayout("deck", profilePath(MEETING, 0)!);
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(mocks.switch).toHaveBeenCalledTimes(2);
+		expect(mocks.global.pptProfilePending).toBeDefined();
 	});
 });
