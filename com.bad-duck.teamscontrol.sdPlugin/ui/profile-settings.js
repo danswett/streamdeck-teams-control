@@ -20,7 +20,8 @@
 		following.disabled = !payload.loaded;
 		const hint = payload.enabled && payload.paused
 			? "Automatic following is paused while a profile change is pending or unconfirmed. "
-				+ "Close any install prompt, then turn following off and on to retry."
+				+ "It resumes by itself once the deck shows that profile. "
+				+ "Otherwise close any install prompt, then turn following off and on to retry."
 			: "";
 		status.textContent = [payload.error, hint].filter(Boolean).join(" ");
 	});

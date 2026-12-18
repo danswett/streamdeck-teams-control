@@ -4,7 +4,7 @@ import path from "node:path";
 import AdmZip from "adm-zip";
 import { DeviceType } from "@elgato/streamdeck";
 
-import { ATTENDEE, MEETING, PRESENTER, profileFor, profilePath } from "../src/profiles";
+import { ATTENDEE, MEETING, PRESENTER, layoutSimilarity, profileFor, profilePath } from "../src/profiles";
 import { EMPTY_STATE, type TeamsState } from "../src/protocol";
 
 function state(over: Partial<TeamsState>): TeamsState {
@@ -427,5 +427,39 @@ describe("picking the file for a deck", () => {
 		expect(profilePath(MEETING, DeviceType.StreamDeckMobile)).toBeNull();
 		expect(profilePath(MEETING, DeviceType.VirtualStreamDeck)).toBeNull();
 		expect(profilePath(MEETING, DeviceType.CorsairGKeys)).toBeNull();
+	});
+});
+
+describe("recognizing a layout on the deck", () => {
+	const layouts = (JSON.parse(
+		readFileSync(path.resolve(__dirname, "..", "src", "profiles.generated.json"), "utf8")
+	) as { layouts: Record<string, string[]> }).layouts;
+
+	it("compares which controls are present, not where they are", () => {
+		const bundled = ["Keypad 0,0 x.mute", "Keypad 1,0 x.camera", "Encoder 0,0 x.timer"];
+		const moved = ["Keypad 1,0 x.mute", "Keypad 0,0 x.camera", "Encoder 1,0 x.timer"];
+		expect(layoutSimilarity(moved, bundled)).toBe(1);
+		// A dial is not the same control as a key running the same action.
+		expect(layoutSimilarity(["Keypad 0,0 x.timer"], ["Encoder 0,0 x.timer"])).toBe(0);
+		// Repeats count once each: two mute keys against one share one control of two.
+		expect(layoutSimilarity(["Keypad 0,0 x.mute", "Keypad 1,0 x.mute"], ["Keypad 0,0 x.mute"])).toBe(0.5);
+		expect(layoutSimilarity([], [])).toBe(0);
+	});
+
+	it("keeps each deck's bundled layouts distinguishable by their controls alone", () => {
+		// Recognition ignores positions, so two layouts for one deck holding the
+		// same controls would make a rearranged copy of either one ambiguous.
+		for (const device of [
+			DeviceType.StreamDeck, DeviceType.StreamDeckMini, DeviceType.StreamDeckXL,
+			DeviceType.StreamDeckPlus, DeviceType.StreamDeckNeo, DeviceType.StreamDeckPlusXL
+		]) {
+			const paths = [MEETING, ATTENDEE, PRESENTER].map((base) => profilePath(base, device)!);
+			for (const one of paths) {
+				for (const other of paths) {
+					if (one === other) continue;
+					expect(layoutSimilarity(layouts[one], layouts[other]), `${one} vs ${other}`).toBeLessThan(1);
+				}
+			}
+		}
 	});
 });
