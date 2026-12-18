@@ -31,6 +31,11 @@
 		"also names buttons that live inside a flyout. The probe above is always",
 		"searched for whether or not it appears here.",
 		"",
+		"'preJoinAutomationId' is the pre-join screen's Join button. Pressing it starts",
+		"the meeting in the same window without any event, so while that screen is up",
+		"the meeting is looked for every second or two instead of every fifteen (#66).",
+		"An empty string turns that off.",
+		"",
 		"'requiresRole' limits a control to a PowerPoint Live role, 'presenter' or",
 		"'attendee', so a key for the wrong role reports itself unavailable.",
 		"",
@@ -66,6 +71,7 @@
 		"port": 9457
 	},
 	"meetingProbeAutomationId": "microphone-button",
+	"preJoinAutomationId": "prejoin-join-button",
 	"cameraVideoSettings": {
 		"$comment": [
 			"Used only when a camera button applies Advanced Settings.",

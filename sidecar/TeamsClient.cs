@@ -192,6 +192,15 @@ public sealed class SelectorConfig
     public string MeetingProbeAutomationId { get; set; } = "microphone-button";
 
     /// <summary>
+    /// Marks the pre-join screen: its "Join now" button, which Teams renders with
+    /// id="prejoin-join-button". Joining happens inside that window, so while one
+    /// is open discovery keeps looking at it promptly. Found in the same search
+    /// as the meeting probe, so recognizing it costs nothing extra. Empty turns
+    /// this off.
+    /// </summary>
+    public string PreJoinAutomationId { get; set; } = "prejoin-join-button";
+
+    /// <summary>
     /// Marks the full meeting toolbar. Teams can show more than one meeting
     /// window at once — a compact view alongside the main window — and the
     /// compact one carries a reduced toolbar with no chat or video options. Both
@@ -759,11 +768,22 @@ public sealed partial class TeamsClient : IDisposable
     /// a meeting opens a new window, so an unseen window is always searched at
     /// once. A cached window is re-searched when its title changes, which is
     /// what happens if a meeting does start inside an existing window, and
-    /// otherwise only occasionally as a backstop.
+    /// otherwise only occasionally as a backstop - sooner for a window that has
+    /// only just opened, and on every poll for one showing the pre-join screen;
+    /// see <see cref="JoinWatch"/>.
     /// </summary>
     private readonly Dictionary<IntPtr, (long CheckedAt, string Title)> _nonMeetingWindows = new();
 
-    private const int NonMeetingRecheckMs = 8_000;
+    private readonly JoinWatch _joinWatch = new();
+
+    /// <summary>
+    /// True while a Teams window that showed the pre-join screen is still open,
+    /// so the meeting it leads to may start at any moment (#66).
+    /// </summary>
+    public bool AwaitingJoin => _joinWatch.AwaitingJoin;
+
+    /// <summary>When the pre-join screen was last seen, in TickCount64 milliseconds, or 0 if never.</summary>
+    public long PreJoinSeenAt => _joinWatch.PreJoinSeenAt;
 
     /// <summary>True when the cached window carries the full meeting toolbar.</summary>
     private bool _meetingWindowIsFull;
@@ -1003,6 +1023,34 @@ public sealed partial class TeamsClient : IDisposable
         catch { return false; }
     }
 
+    private enum Probe { None, Meeting, PreJoin }
+
+    /// <summary>
+    /// Whether a window hosts the meeting toolbar, the pre-join screen, or neither.
+    ///
+    /// One search for both, the same shape as <see cref="HasAnyMarker"/>: a
+    /// window that has neither - the chat window, every idle poll - is walked
+    /// once, exactly as it was when only the meeting was looked for.
+    /// </summary>
+    private Probe FindProbe(AutomationElement win)
+    {
+        var meeting = _config.MeetingProbeAutomationId;
+        var preJoin = _config.PreJoinAutomationId;
+        if (string.IsNullOrEmpty(preJoin))
+            return FindById(win, meeting) is null ? Probe.None : Probe.Meeting;
+
+        try
+        {
+            var found = win.FindFirstDescendant(cf => cf.ByAutomationId(meeting).Or(cf.ByAutomationId(preJoin)));
+            if (found is null) return Probe.None;
+            string id;
+            try { id = found.Properties.AutomationId.ValueOrDefault ?? ""; }
+            catch { return Probe.None; }
+            return string.Equals(id, preJoin, StringComparison.Ordinal) ? Probe.PreJoin : Probe.Meeting;
+        }
+        catch { return Probe.None; }
+    }
+
     /// <summary>Locates the Teams window that currently hosts meeting controls.</summary>
     private AutomationElement? ResolveMeetingWindow()
     {
@@ -1066,18 +1114,25 @@ public sealed partial class TeamsClient : IDisposable
         IntPtr fallbackHwnd = IntPtr.Zero;
         var probed = 0;
 
-        foreach (var w in children)
+        var handles = new IntPtr[children.Length];
+        for (var i = 0; i < children.Length; i++) handles[i] = HandleOf(children[i]);
+        _joinWatch.Update(handles, now);
+
+        for (var i = 0; i < children.Length; i++)
         {
-            var hwnd = HandleOf(w);
+            var w = children[i];
+            var hwnd = handles[i];
             var title = TitleOf(hwnd);
 
             // Skip only if this window was already ruled out, recently, and has
             // not been renamed since. A window that starts hosting a meeting
-            // changes its title, so that case is picked up immediately rather
-            // than waiting for the backstop re-check.
+            // often changes its title, so that case is picked up immediately
+            // rather than waiting for the backstop re-check. Joining from the
+            // pre-join screen need not, which is why a window showing it is
+            // never skipped.
             if (hwnd != IntPtr.Zero
                 && _nonMeetingWindows.TryGetValue(hwnd, out var seen)
-                && now - seen.CheckedAt < NonMeetingRecheckMs
+                && now - seen.CheckedAt < _joinWatch.RecheckMs(hwnd, now)
                 && string.Equals(seen.Title, title, StringComparison.Ordinal))
             {
                 continue;
@@ -1089,11 +1144,17 @@ public sealed partial class TeamsClient : IDisposable
                 // here meant four full descendant walks per Teams window - and
                 // the chat window alone holds hundreds of elements - on every
                 // poll while no meeting was running. The wider marker set is
-                // still used on the cached window, where flyouts matter.
-                if (FindById(w, _config.MeetingProbeAutomationId) is null)
+                // still used on the cached window, where flyouts matter. The
+                // pre-join screen is looked for in the same walk.
+                var probe = FindProbe(w);
+                if (probe != Probe.Meeting)
                 {
                     probed++;
-                    if (hwnd != IntPtr.Zero) _nonMeetingWindows[hwnd] = (now, title);
+                    if (hwnd != IntPtr.Zero)
+                    {
+                        _nonMeetingWindows[hwnd] = (now, title);
+                        if (probe == Probe.PreJoin) _joinWatch.SawPreJoin(hwnd, now);
+                    }
                     continue;
                 }
 
@@ -1111,7 +1172,11 @@ public sealed partial class TeamsClient : IDisposable
                 _meetingWindowIsFull = true;
                 _markersSeenAt = now;
                 _renderWidget = FindRenderWidget(w);
-                if (hwnd != IntPtr.Zero) _nonMeetingWindows.Remove(hwnd);
+                if (hwnd != IntPtr.Zero)
+                {
+                    _nonMeetingWindows.Remove(hwnd);
+                    _joinWatch.Joined(hwnd);
+                }
                 return w;
             }
             catch { /* window died mid-walk */ }
@@ -1123,7 +1188,11 @@ public sealed partial class TeamsClient : IDisposable
             _meetingWindowIsFull = false;
             _markersSeenAt = now;
             _renderWidget = FindRenderWidget(fallback);
-            if (fallbackHwnd != IntPtr.Zero) _nonMeetingWindows.Remove(fallbackHwnd);
+            if (fallbackHwnd != IntPtr.Zero)
+            {
+                _nonMeetingWindows.Remove(fallbackHwnd);
+                _joinWatch.Joined(fallbackHwnd);
+            }
             return fallback;
         }
 
@@ -1154,7 +1223,11 @@ public sealed partial class TeamsClient : IDisposable
                     _renderWidget = FindRenderWidget(w);
 
                     var found = HandleOf(w);
-                    if (found != IntPtr.Zero) _nonMeetingWindows.Remove(found);
+                    if (found != IntPtr.Zero)
+                    {
+                        _nonMeetingWindows.Remove(found);
+                        _joinWatch.Joined(found);
+                    }
                     return w;
                 }
                 catch { /* window died mid-walk */ }

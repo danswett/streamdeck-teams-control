@@ -465,7 +465,14 @@ Five things make this reliable:
    and +0.2 MB.
 
    Polling stays as a backstop — every 3 s in a meeting, 15 s otherwise — because
-   UIA events are not guaranteed to be delivered.
+   UIA events are not guaranteed to be delivered. Two things look sooner. A Teams
+   window opening starts a few seconds of quick looks, because its accessibility
+   tree is usually not built when the event arrives. And while the **pre-join
+   screen** is open — recognized by its Join button, `prejoin-join-button`, in
+   the same search that looks for the meeting — the sidecar looks every second,
+   because pressing Join starts the meeting in that same window without any event
+   to wait for (#66). The macOS helper looks every two seconds while that screen
+   is up and for 20 s after it goes.
 
 Elements are cached and re-resolved only when they go stale, so a state read
 costs a single property read per control.
