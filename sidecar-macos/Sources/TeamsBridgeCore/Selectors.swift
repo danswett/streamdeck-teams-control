@@ -133,6 +133,11 @@ public struct SelectorConfig {
     var meetingProbeAutomationId = "microphone-button"
     var fullToolbarAutomationId = "callingButtons-showMoreBtn"
 
+    /// The pre-join screen's Join button, which Teams renders with this DOM id.
+    /// While it is on screen the meeting can start at any moment, so the helper
+    /// looks more often (#66). Empty turns that off. Matches the Windows sidecar.
+    var preJoinAutomationId = "prejoin-join-button"
+
     /**
      * Any one of these proves a meeting window.
      *
@@ -340,6 +345,9 @@ public enum Defaults {
         }
         if let v = obj["fullToolbarAutomationId"] as? String, !v.isEmpty {
             cfg.fullToolbarAutomationId = v
+        }
+        if let v = obj["preJoinAutomationId"] as? String {
+            cfg.preJoinAutomationId = v
         }
         if let v = obj["meetingMarkerAutomationIds"] as? [String] {
             let kept = v.filter { !$0.isEmpty }

@@ -40,6 +40,10 @@ public final class TeamsClient {
     private var appEl: AXUIElement?
     private var teamsPID: pid_t = 0
 
+    /// When the pre-join screen was last seen with no meeting running, so the
+    /// helper can look again sooner while one may be about to start (#66).
+    public private(set) var preJoinSeenAt: Date?
+
     /// Dismissal owed by the last invoke, run once its result has been sent.
     private var pendingCleanup: (() -> Void)?
 
@@ -84,7 +88,14 @@ public final class TeamsClient {
         let nodes = Tree.walk(windows: wins)
         let byID = Tree.indexByID(nodes)
 
-        guard let meeting = pickMeetingWindow(wins: wins, byID: byID) else { return snap }
+        guard let meeting = pickMeetingWindow(wins: wins, byID: byID) else {
+            // Already in the walk every look makes, so noticing it is free.
+            if !config.preJoinAutomationId.isEmpty, byID[config.preJoinAutomationId] != nil {
+                preJoinSeenAt = Date()
+            }
+            return snap
+        }
+        preJoinSeenAt = nil
         snap.inMeeting = true
         snap.windowTitle = AX.string(meeting.window, kAXTitleAttribute as String) ?? ""
 

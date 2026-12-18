@@ -286,6 +286,24 @@ public class SelectorConfigTests : IDisposable
     }
 
     [Fact]
+    public void The_pre_join_marker_defaults_to_the_join_button_and_can_be_overridden_or_turned_off()
+    {
+        Assert.Equal("prejoin-join-button", Program.LoadConfig(WriteTemp("{}")).PreJoinAutomationId);
+        Assert.Equal("join-x", Program.LoadConfig(WriteTemp("""{ "preJoinAutomationId": "join-x" }""")).PreJoinAutomationId);
+        Assert.Equal("", Program.LoadConfig(WriteTemp("""{ "preJoinAutomationId": "" }""")).PreJoinAutomationId);
+        Assert.Equal("prejoin-join-button", Program.LoadConfig(WriteTemp("""{ "preJoinAutomationId": 7 }""")).PreJoinAutomationId);
+    }
+
+    [Fact]
+    public void A_user_file_without_the_pre_join_marker_keeps_the_bundled_one()
+    {
+        var bundled = WriteTemp("""{ "preJoinAutomationId": "bundled-join" }""");
+        var user = WriteTemp("""{ "controls": {} }""");
+
+        Assert.Equal("bundled-join", Program.LoadConfig(bundled, user).PreJoinAutomationId);
+    }
+
+    [Fact]
     public void ParseConfig_reads_the_flyout_fields_a_reaction_needs()
     {
         var cfg = Program.ParseConfig("""
@@ -601,6 +619,16 @@ public class SelectorConfigTests : IDisposable
 
         Assert.Null(parsed.PowerPointLive.Validate());
         Assert.Null(parsed.CameraVideoSettings.Validate());
+    }
+
+    [Fact]
+    public void The_shipped_pre_join_marker_is_the_one_the_sidecar_defaults_to()
+    {
+        var shipped = Path.Combine(FindRepoRoot(), "com.bad-duck.teamscontrol.sdPlugin", "selectors.json");
+        var parsed = Program.ParseConfig(File.ReadAllText(shipped));
+
+        Assert.Equal(new SelectorConfig().PreJoinAutomationId, parsed!.PreJoinAutomationId);
+        Assert.Equal("prejoin-join-button", parsed.PreJoinAutomationId);
     }
 
     [Fact]

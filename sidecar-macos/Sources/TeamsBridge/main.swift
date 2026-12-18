@@ -115,14 +115,13 @@ var running = true
 var lastFingerprint = ""
 var nextPoll = Date()
 let meetingPoll = TimeInterval(max(pollMs, 700)) / 1000.0
-let idlePoll: TimeInterval = 15.0
+let schedule = PollSchedule(meeting: meetingPoll)
 let staleInvoke: TimeInterval = 9.0
 let settle: TimeInterval = 1.2
 var settleAt: Date?
 var presence = MeetingPresence()
 /// Whether a missing meeting is being re-checked; see MeetingPresence.
 var confirmingEnd = false
-let confirmPoll: TimeInterval = 0.5
 
 /// Every reading goes through here, so a status request or the snapshot after
 /// a press cannot report a meeting as ended that the poll is still re-checking.
@@ -314,9 +313,9 @@ while running {
 
     queue.sync {
         let snap = observedSnapshot()
-        nextPoll = Date().addingTimeInterval(
-            confirmingEnd ? confirmPoll : (snap.inMeeting ? meetingPoll : idlePoll)
-        )
+        nextPoll = Date().addingTimeInterval(schedule.next(
+            inMeeting: snap.inMeeting, confirmingEnd: confirmingEnd, preJoinSeenAt: client.preJoinSeenAt
+        ))
         let fp = snap.fingerprint()
         if fp != lastFingerprint {
             lastFingerprint = fp
