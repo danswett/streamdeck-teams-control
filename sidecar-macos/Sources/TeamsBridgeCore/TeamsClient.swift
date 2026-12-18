@@ -549,7 +549,7 @@ public final class TeamsClient {
                 let result = press(item.element, name: target)
                 if result.ok {
                     lastStates[target] = !(lastStates[target] ?? false)
-                    scheduleDismissal(anchor: item, hostID: spec.menu)
+                    scheduleDismissal(anchor: item, hostID: spec.menu, gentle: spec.mayOpenDialog)
                 }
                 return result
             }
@@ -616,7 +616,7 @@ public final class TeamsClient {
         }
         let result = press(chosen.element, name: target)
         if result.ok { lastStates[target] = plan.nowOn }
-        scheduleDismissal(anchor: chosen, hostID: menuID)
+        scheduleDismissal(anchor: chosen, hostID: menuID, gentle: spec.mayOpenDialog && result.ok)
         return result
     }
 
@@ -706,9 +706,39 @@ public final class TeamsClient {
 
     /// Owes a dismissal to whoever sends the result. See runPendingCleanup.
     /// `until` names what proves the flyout is down; the meeting toolbar by default.
-    private func scheduleDismissal(anchor: AXNode?, hostID: String?, until: [String]? = nil) {
+    /// `gentle` is for an item Teams may answer with a dialog; see gentleDismissal.
+    private func scheduleDismissal(anchor: AXNode?, hostID: String?, until: [String]? = nil, gentle: Bool = false) {
         pendingCleanup = { [weak self] in
-            self?.dismissFlyout(anchor: anchor, hostID: hostID, until: until)
+            if gentle {
+                self?.gentleDismissal(anchor: anchor, hostID: hostID)
+            } else {
+                self?.dismissFlyout(anchor: anchor, hostID: hostID, until: until)
+            }
+        }
+    }
+
+    /**
+     * Closes a menu whose item Teams may answer with a dialog of its own.
+     *
+     * The ladder in dismissFlyout ends in Escape and in pressing the popup's
+     * container, and either one reaches a modal "Stop recording?" and cancels
+     * it the moment it appears. This keeps to what cannot: waiting, then
+     * pressing the menu button again - and only while the item is still in the
+     * tree, which means the menu itself is still open, so the press closes it
+     * rather than opening it again over the dialog.
+     */
+    private func gentleDismissal(anchor: AXNode?, hostID: String?) {
+        if waitForToolbar(0.35) { return }
+        guard let appEl, let itemID = anchor?.id, !itemID.isEmpty,
+              Tree.containsAny(windows: AX.windows(appEl), ids: [itemID]) else {
+            IO.err("the menu has closed; leaving whatever Teams opened in answer for the user")
+            return
+        }
+        guard let hostID, !hostID.isEmpty,
+              let host = Tree.indexByID(Tree.walk(windows: AX.windows(appEl)))[hostID] else { return }
+        _ = AX.press(host.element)
+        if !waitForToolbar(0.6) {
+            IO.err("left a Teams menu open rather than risk cancelling a dialog it raised")
         }
     }
 

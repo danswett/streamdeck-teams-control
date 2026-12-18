@@ -360,28 +360,7 @@ internal sealed class DomActuator
     {
         checkedBefore = null;
         if (!IsUsable) return DomOutcome.Declined;
-
-        // Matched by name inside a transient dialog, with no id to find it by.
-        // Ending a presentation is one-way, and the UIA path already invokes
-        // that button deterministically; there is nothing to gain here.
-        if (spec.IsPressOnly) return DomOutcome.Declined;
-
-        // Some controls close from a different element than the one that opened
-        // them. Grid view opens from the slide toolbar and closes from a button
-        // inside the overlay it opened, matched by name - and opening it
-        // unmounts the whole slide-show subtree, so getting this wrong does not
-        // fail one press, it strands the deck: measured, a grid view left open
-        // took slide position, the ink tools, presenter view, high contrast,
-        // copy link and thumbnails down with it.
-        //
-        // InvokeCore has that logic and this does not, so hand it over.
-        if (!string.IsNullOrEmpty(spec.OffAutomationId) || !string.IsNullOrEmpty(spec.OffName))
-            return DomOutcome.Declined;
-
-        // A nested menu has to be opened before its items exist. The UIA path
-        // knows how; this one would look straight past the submenu and report
-        // the item missing.
-        if (!string.IsNullOrEmpty(spec.Submenu)) return DomOutcome.Declined;
+        if (LeavesToUiAutomation(spec)) return DomOutcome.Declined;
 
         var page = TargetFor(slideShowSurface);
         // No target: for a slide-show control that simply means no deck is
@@ -398,6 +377,44 @@ internal sealed class DomActuator
         if (!res.Ok) return DomOutcome.Failed(res.Error ?? "evaluation failed");
 
         return Interpret(res.Json, target, out checkedBefore);
+    }
+
+    /// <summary>
+    /// Controls this path declines whatever the page holds, because UI
+    /// Automation has an answer for them that this does not.
+    /// </summary>
+    internal static bool LeavesToUiAutomation(ControlSpec spec)
+    {
+        // Matched by name inside a transient dialog, with no id to find it by.
+        // Ending a presentation is one-way, and the UIA path already invokes
+        // that button deterministically; there is nothing to gain here.
+        if (spec.IsPressOnly) return true;
+
+        // Some controls close from a different element than the one that opened
+        // them. Grid view opens from the slide toolbar and closes from a button
+        // inside the overlay it opened, matched by name - and opening it
+        // unmounts the whole slide-show subtree, so getting this wrong does not
+        // fail one press, it strands the deck: measured, a grid view left open
+        // took slide position, the ink tools, presenter view, high contrast,
+        // copy link and thumbnails down with it.
+        //
+        // InvokeCore has that logic and this does not, so hand it over.
+        if (!string.IsNullOrEmpty(spec.OffAutomationId) || !string.IsNullOrEmpty(spec.OffName))
+            return true;
+
+        // A nested menu has to be opened before its items exist. The UIA path
+        // knows how; this one would look straight past the submenu and report
+        // the item missing.
+        if (!string.IsNullOrEmpty(spec.Submenu)) return true;
+
+        // Teams may answer with a dialog of its own, and the menu walk closes
+        // its menu with Escape sent to whatever has focus - which by then is
+        // that dialog, and Escape cancels it.
+        if (spec.MayOpenDialog) return true;
+
+        // Only the meeting page is driven from here, and this control can be in
+        // another window: annotation lives on the presenter toolbar.
+        return !string.IsNullOrEmpty(spec.OtherWindowsWhile);
     }
 
     /// <summary>

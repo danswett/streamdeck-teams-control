@@ -35,6 +35,21 @@ struct ControlSpec {
     var stateFromSelection = false
     var stateFromFullDescription = false
 
+    /**
+     * Another control whose state decides whether this one is looked for in
+     * Teams' other windows. The Windows sidecar needs this because it searches
+     * one window at a time; every walk here already covers all of them, so it
+     * is carried for parity and read nowhere.
+     */
+    var otherWindowsWhile: String?
+
+    /**
+     * Teams may answer this menu item with a dialog of its own - "Stop
+     * recording?" - which Escape or a press on the popup's container would
+     * cancel, so the menu is closed without either. See gentleDismissal.
+     */
+    var mayOpenDialog = false
+
     var activeRegex: NSRegularExpression? { Self.compile(activePattern) }
     var inactiveRegex: NSRegularExpression? { Self.compile(inactivePattern) }
     var menuItemRegex: NSRegularExpression? { Self.compile(menuItemName) }
@@ -218,6 +233,20 @@ public enum Defaults {
             ),
             "chat": ControlSpec(automationId: "chat-button"),
             "people": ControlSpec(automationId: "roster-button"),
+            // Matches the Windows sidecar's defaults; see sidecar/Defaults.cs.
+            "record": ControlSpec(
+                menu: "callingButtons-showMoreBtn",
+                menuItemAutomationId: "recording-button",
+                activeWhenPresentAutomationId: "recording-indicator-custom",
+                otherWindowsWhile: "share",
+                mayOpenDialog: true
+            ),
+            "annotate": ControlSpec(
+                automationId: "annotation-button",
+                activePattern: #"^\s*stop\s+annotation"#,
+                inactivePattern: #"^\s*start\s+annotation"#,
+                otherWindowsWhile: "share"
+            ),
             "hand": ControlSpec(
                 menu: "reaction-menu-button",
                 menuItemAutomationId: "raisehands-button"
@@ -422,6 +451,8 @@ public enum Defaults {
             if let v = o["colorFromName"] as? Bool { spec.colorFromName = v }
             if let v = o["stateFromSelection"] as? Bool { spec.stateFromSelection = v }
             if let v = o["stateFromFullDescription"] as? Bool { spec.stateFromFullDescription = v }
+            if let v = o["otherWindowsWhile"] as? String { spec.otherWindowsWhile = v }
+            if let v = o["mayOpenDialog"] as? Bool { spec.mayOpenDialog = v }
             cfg.controls[key] = spec
         }
         return cfg

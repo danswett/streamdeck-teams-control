@@ -44,6 +44,14 @@ const CONTROLS: Record<string, string> = {
 	shareStop: "share_screen_stop_28_filled",
 	chat: "chat_28_filled",
 	people: "people_28_filled",
+	// A dot while idle, the stop square while recording - named for what a
+	// press does, like the share pair above.
+	record: "record_28_filled",
+	recordStop: "record_stop_28_filled",
+	// Not the pen: that is PowerPoint Live's drawing tool, and the two would
+	// read as one action twice in the list. Fluent has no 28px inking tool, so
+	// this is the 24px one, normalized by viewBox like the list-only glyphs.
+	annotate: "inking_tool_24_filled",
 	leave: "call_end_28_filled",
 	emoji: "emoji_28_filled",
 

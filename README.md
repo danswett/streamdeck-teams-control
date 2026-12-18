@@ -90,6 +90,8 @@ the same accessibility layer screen readers use.
 | **Share Screen** | ✅ sharing / not | Opens the share tray |
 | **Chat** | availability only | Toggles the meeting chat pane |
 | **People** | availability only | Toggles the participant roster |
+| **Record Meeting** | ✅ recording / not | Starts or stops recording from Teams' More menu. Lit while the meeting is recorded or transcribed by anyone; Teams asks before stopping |
+| **Annotate Screen** | ✅ annotating / not | Only while you share a screen or window; lets attendees draw on it |
 | **Leave** | availability only | Press opens Teams' confirmation; hold to answer it |
 
 ### Presenting a deck

@@ -47,6 +47,14 @@
 		"'menuItemContainerDataTid' scopes Direct camera lookups to the camera",
 		"listbox's data-tid; omission leaves webcam actions on the UI Automation path.",
 		"",
+		"'otherWindowsWhile' names another control. While that control reads on,",
+		"Teams' other windows are searched for this one too; otherwise only the",
+		"meeting window is. Sharing a screen puts Teams' presenter toolbar in a",
+		"window of its own, which is the only place annotation is offered.",
+		"'mayOpenDialog' marks a menu item Teams can answer with a dialog of its own",
+		"('Stop recording?'); its menu is then closed without a click or Escape,",
+		"either of which would cancel that dialog.",
+		"",
 		"NOTE: 'ppt-take-control' changes your ROLE. A successful press turns an",
 		"attendee into the presenter, so that key retires and every 'presenter' key",
 		"below becomes available. The sidecar re-reads state shortly after any press",
@@ -175,6 +183,37 @@
 		},
 		"people": {
 			"automationId": "roster-button"
+		},
+		"record": {
+			"$comment": [
+				"Teams' 'Start recording' / 'Stop recording' item under More, which",
+				"also starts or stops transcription where Teams combines the two. The",
+				"state is not read from the menu: the toolbar carries",
+				"'recording-indicator-custom' only while the meeting is being recorded",
+				"or transcribed, on the presenter toolbar too while sharing, so other",
+				"Teams windows are searched for it only while 'share' reads on.",
+				"Stopping asks 'Stop recording?' and starting may ask for consent or a",
+				"spoken language; mayOpenDialog keeps the menu's cleanup from clicking",
+				"or pressing Escape, which would cancel those. Ids from Teams",
+				"26345.300.5497.6982."
+			],
+			"menu": "callingButtons-showMoreBtn",
+			"menuItemAutomationId": "recording-button",
+			"activeWhenPresentAutomationId": "recording-indicator-custom",
+			"otherWindowsWhile": "share",
+			"mayOpenDialog": true
+		},
+		"annotate": {
+			"$comment": [
+				"'Start annotation' / 'Stop annotation' while a screen or window is",
+				"shared. Teams puts it on the presenter toolbar, which is a window of",
+				"its own, so other Teams windows are searched only while 'share' reads",
+				"on. The name patterns are English and localized."
+			],
+			"automationId": "annotation-button",
+			"activePattern": "^\\s*stop\\s+annotation",
+			"inactivePattern": "^\\s*start\\s+annotation",
+			"otherWindowsWhile": "share"
 		},
 
 		"hand": {

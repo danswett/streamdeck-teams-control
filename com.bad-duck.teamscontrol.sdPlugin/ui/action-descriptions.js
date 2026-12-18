@@ -50,6 +50,12 @@ globalThis.ACTION_DESCRIPTIONS = {
 	"com.bad-duck.teamscontrol.people":
 		"Shows or hides the participant roster. Teams reports no state for this button, so the key does not light up.",
 
+	"com.bad-duck.teamscontrol.record":
+		"Starts or stops recording the meeting from Teams' More menu, which also starts or stops transcription where your organization pairs the two. The key turns red while the meeting is being recorded or transcribed, whoever started it. Teams asks before it stops a recording, and may ask for consent or a spoken language before it starts one; answer those in Teams. Only works where Teams lets you record.",
+
+	"com.bad-duck.teamscontrol.annotate":
+		"Starts or stops annotation while you share a screen or window, so attendees can draw on what you share. Teams only offers it then, so the key stays dim the rest of the time, and lights up while annotation is on. A deck shared through PowerPoint Live has its own pen, laser and highlighter keys instead.",
+
 	"com.bad-duck.teamscontrol.leave":
 		"Leaves the meeting. This cannot be undone, so the key offers a press-and-hold guard below: with it on, the key must be held for about a second, and a quick tap is ignored rather than reported as an error. Off by default.",
 

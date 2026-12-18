@@ -191,6 +191,8 @@ const rowToControl = {
 	"Background Blur": "blur",
 	"Chat": "chat",
 	"People": "people",
+	"Record Meeting": "record",
+	"Annotate Screen": "annotate",
 	"Raise Hand": "hand",
 	"Leave": "leave",
 	"PPT Live: Grid View": "ppt-grid",

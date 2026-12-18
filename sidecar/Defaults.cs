@@ -58,6 +58,31 @@ public static class Defaults
             ["chat"] = new() { AutomationId = "chat-button" },
             ["people"] = new() { AutomationId = "roster-button" },
 
+            // Recording sits under More. Its state cannot be read without opening
+            // that menu, but while anything is being recorded or transcribed the
+            // toolbar carries an indicator with this id, and nothing otherwise.
+            // Stopping asks "Stop recording?", which the menu's cleanup must not
+            // answer. While sharing, the indicator can be on the presenter
+            // toolbar instead, which is a window of its own.
+            ["record"] = new()
+            {
+                Menu = "callingButtons-showMoreBtn",
+                MenuItemAutomationId = "recording-button",
+                ActiveWhenPresentAutomationId = "recording-indicator-custom",
+                OtherWindowsWhile = "share",
+                MayOpenDialog = true
+            },
+
+            // Only on the presenter toolbar Teams shows while a screen or window
+            // is shared, which is a window of its own.
+            ["annotate"] = new()
+            {
+                AutomationId = "annotation-button",
+                ActivePattern = @"^\s*stop\s+annotation",
+                InactivePattern = @"^\s*start\s+annotation",
+                OtherWindowsWhile = "share"
+            },
+
             // ---- React flyout ----
             // Reaction buttons are labeled with the emoji itself, so they are
             // matched by AutomationId only.

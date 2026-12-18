@@ -1067,6 +1067,102 @@ public class SelectorConfigTests : IDisposable
         }
     }
 
+    [Fact]
+    public void ParseConfig_reads_the_window_scope_and_the_dialog_guard()
+    {
+        // Parsed field by field like every other selector, so a property left
+        // out of ParseConfig would load and quietly do nothing.
+        var cfg = Program.ParseConfig("""
+            {
+              "controls": {
+                "record": { "menu": "more", "menuItemAutomationId": "rec", "otherWindowsWhile": "share", "mayOpenDialog": true }
+              }
+            }
+            """);
+
+        var spec = cfg!.Controls["record"];
+        Assert.Equal("share", spec.OtherWindowsWhile);
+        Assert.True(spec.MayOpenDialog);
+    }
+
+    [Fact]
+    public void A_user_override_keeps_the_window_scope_and_dialog_guard_it_does_not_name()
+    {
+        // Retargeting the recording item after a Teams update must not drop the
+        // guard that keeps "Stop recording?" from being cancelled.
+        var bundled = Path.Combine(FindRepoRoot(), "com.bad-duck.teamscontrol.sdPlugin", "selectors.json");
+        var user = WriteTemp("""{"controls":{"record":{"menuItemAutomationId":"new-recording-id"}}}""");
+
+        var spec = Program.LoadConfig(bundled, user).Controls["record"];
+
+        Assert.Equal("new-recording-id", spec.MenuItemAutomationId);
+        Assert.Equal("callingButtons-showMoreBtn", spec.Menu);
+        Assert.Equal("share", spec.OtherWindowsWhile);
+        Assert.True(spec.MayOpenDialog);
+    }
+
+    [Fact]
+    public void A_blank_window_scope_is_rejected_rather_than_read_as_unscoped()
+    {
+        var spec = new ControlSpec { AutomationId = "x", OtherWindowsWhile = " " };
+        Assert.NotNull(spec.Validate());
+    }
+
+    [Fact]
+    public void The_shipped_record_and_annotate_selectors_match_the_defaults()
+    {
+        var path = Path.Combine(FindRepoRoot(), "com.bad-duck.teamscontrol.sdPlugin", "selectors.json");
+        var parsed = Program.ParseConfig(File.ReadAllText(path));
+        Assert.NotNull(parsed);
+
+        foreach (var target in new[] { "record", "annotate" })
+        {
+            var shipped = parsed.Controls[target];
+            var defaults = Defaults.Config().Controls[target];
+            Assert.Equal(defaults.AutomationId, shipped.AutomationId);
+            Assert.Equal(defaults.Menu, shipped.Menu);
+            Assert.Equal(defaults.MenuItemAutomationId, shipped.MenuItemAutomationId);
+            Assert.Equal(defaults.ActiveWhenPresentAutomationId, shipped.ActiveWhenPresentAutomationId);
+            Assert.Equal(defaults.ActivePattern, shipped.ActivePattern);
+            Assert.Equal(defaults.InactivePattern, shipped.InactivePattern);
+            Assert.Equal(defaults.OtherWindowsWhile, shipped.OtherWindowsWhile);
+            Assert.Equal(defaults.MayOpenDialog, shipped.MayOpenDialog);
+        }
+    }
+
+    [Fact]
+    public void Recording_is_a_More_menu_item_whose_state_is_Teams_own_indicator()
+    {
+        var spec = Defaults.Config().Controls["record"];
+
+        Assert.Equal("callingButtons-showMoreBtn", spec.Menu);
+        Assert.Equal("recording-button", spec.MenuItemAutomationId);
+        Assert.Equal("recording-indicator-custom", spec.ActiveWhenPresentAutomationId);
+        // Teams confirms a stop with a dialog that the usual menu cleanup would
+        // cancel, and the indicator is searched beyond the meeting window only
+        // while sharing moves it to the presenter toolbar.
+        Assert.True(spec.MayOpenDialog);
+        Assert.Equal("share", spec.OtherWindowsWhile);
+        // No off selector: a press always goes back through the menu.
+        Assert.Null(spec.OffAutomationId);
+        Assert.Null(spec.OffName);
+    }
+
+    [Fact]
+    public void Annotation_is_read_from_its_name_and_only_looked_for_elsewhere_while_sharing()
+    {
+        var spec = Defaults.Config().Controls["annotate"];
+
+        Assert.Equal("annotation-button", spec.AutomationId);
+        Assert.Equal("share", spec.OtherWindowsWhile);
+        Assert.True(TeamsClient.PublishesLabel(spec));
+        Assert.Matches(spec.ActiveRegex!, "Stop annotation");
+        Assert.DoesNotMatch(spec.ActiveRegex!, "Start annotation");
+        Assert.Matches(spec.InactiveRegex!, "Start annotation");
+        Assert.DoesNotMatch(spec.InactiveRegex!, "Stop annotation");
+        Assert.True(Defaults.Config().Controls.ContainsKey(spec.OtherWindowsWhile!));
+    }
+
     private static string FindRepoRoot()
     {
         var dir = AppContext.BaseDirectory;

@@ -110,6 +110,30 @@ public sealed class ControlSpec
     public string? ActiveWhenPresentAutomationId { get; set; }
 
     /// <summary>
+    /// Another control's key. While that control reads on, Teams' other
+    /// windows are searched for this one - its button and its presence marker -
+    /// as well as the meeting window.
+    ///
+    /// Sharing a screen brings up a presenter toolbar that Teams draws as a
+    /// window of its own, and annotation is offered only there. Looking in
+    /// every window means walking the chat window too, so a control that names
+    /// this is only looked for elsewhere while sharing is on, and its presence
+    /// marker, which would otherwise be searched for everywhere on every poll,
+    /// is confined to the meeting window the rest of the time.
+    /// </summary>
+    public string? OtherWindowsWhile { get; set; }
+
+    /// <summary>
+    /// Teams may answer a press on this control's menu item with a dialog of its
+    /// own: "Stop recording?", a recording consent, a spoken-language prompt.
+    /// Those are the user's to answer, and the usual ways of closing the menu
+    /// afterwards - a click on inert space, Escape - land on the dialog and
+    /// cancel it. A control marked this way has its menu closed only by asking
+    /// the menu button to collapse, which no dialog can receive.
+    /// </summary>
+    public bool MayOpenDialog { get; set; }
+
+    /// <summary>
     /// What to press to turn the control back off, when that is a different
     /// element from the one that turned it on. Grid view opens from the slide
     /// toolbar but closes from a button inside the overlay it opened — and that
@@ -169,6 +193,8 @@ public sealed class ControlSpec
     {
         if (MenuItemContainerDataTid is not null && string.IsNullOrWhiteSpace(MenuItemContainerDataTid))
             return "menuItemContainerDataTid must not be blank";
+        if (OtherWindowsWhile is not null && string.IsNullOrWhiteSpace(OtherWindowsWhile))
+            return "otherWindowsWhile must name a control";
         foreach (var (label, pattern) in new[]
                  {
                      ("activePattern", ActivePattern),
@@ -1753,6 +1779,69 @@ public sealed partial class TeamsClient : IDisposable
     }
 
     /// <summary>
+    /// The controls in the order a snapshot reads them: any whose search
+    /// depends on another control's state after the rest, so that state is
+    /// already settled when it is asked for. Otherwise as configured.
+    /// </summary>
+    internal static IEnumerable<KeyValuePair<string, ControlSpec>> ReadingOrder(
+        IReadOnlyDictionary<string, ControlSpec> controls) =>
+        controls.OrderBy(kv => string.IsNullOrEmpty(kv.Value.OtherWindowsWhile) ? 0 : 1);
+
+    /// <summary>
+    /// Whether a control scoped to another's state may be looked for outside
+    /// the meeting window now. Only while that control reads on; a state not
+    /// read at all keeps the search where it is cheap.
+    /// </summary>
+    internal static bool MayLookElsewhere(ControlSpec spec, IReadOnlyDictionary<string, bool> states) =>
+        !string.IsNullOrEmpty(spec.OtherWindowsWhile) &&
+        states.TryGetValue(spec.OtherWindowsWhile!, out var on) && on;
+
+    /// <summary>
+    /// Whether the control a scoped control depends on reads off, as opposed
+    /// to merely unread.
+    /// </summary>
+    internal static bool IsGatedOff(ControlSpec spec, IReadOnlyDictionary<string, bool> states) =>
+        !string.IsNullOrEmpty(spec.OtherWindowsWhile) &&
+        states.TryGetValue(spec.OtherWindowsWhile!, out var on) && !on;
+
+    /// <summary>
+    /// The element whose presence means a control is on.
+    ///
+    /// Searched for in every Teams window, as it always has been, unless the
+    /// control is scoped to another's state: then only the meeting window is
+    /// searched until that state allows more. A recording indicator is looked
+    /// for on every poll of every meeting, and its absence is the usual answer,
+    /// so an unscoped miss would walk the chat window every few seconds.
+    /// </summary>
+    private AutomationElement? FindPresent(AutomationElement win, ControlSpec spec, bool elsewhere)
+    {
+        var id = spec.ActiveWhenPresentAutomationId!;
+        if (string.IsNullOrEmpty(spec.OtherWindowsWhile) || elsewhere) return FindAnywhere(win, id);
+        return _index is not null ? _index.GetValueOrDefault(id) : FindById(win, id);
+    }
+
+    /// <summary>
+    /// A control found in one of Teams' other windows, with that window's
+    /// render widget so a click can be posted to the window it is actually in.
+    ///
+    /// Always a fresh search: a press is worth one walk of the other windows
+    /// whatever the last snapshot found, and a click posted to the meeting
+    /// window at another window's coordinates would land on whatever happens
+    /// to sit there.
+    /// </summary>
+    private (AutomationElement? el, IntPtr widget) FindInOtherWindows(AutomationElement win, string automationId)
+    {
+        if (string.IsNullOrEmpty(automationId)) return (null, IntPtr.Zero);
+        foreach (var scope in SearchScopes(win))
+        {
+            if (Equals(scope, win)) continue;
+            var found = FindById(scope, automationId);
+            if (found is not null) return (found, FindRenderWidget(scope));
+        }
+        return (null, IntPtr.Zero);
+    }
+
+    /// <summary>
     /// How long a failed lookup is trusted before searching again.
     ///
     /// Longer than the meeting poll interval on purpose. At 1500 ms it was
@@ -2722,7 +2811,7 @@ public sealed partial class TeamsClient : IDisposable
         var detached = surfaceGone &&
                        Environment.TickCount64 - _pptSurfaceSeenAt < _config.PowerPointLive.DetachedGraceMs;
 
-        foreach (var (key, spec) in _config.Controls)
+        foreach (var (key, spec) in ReadingOrder(_config.Controls))
         {
             // Press-only: it lives inside a dialog that is open for a moment,
             // and searching for it costs a scan of every popup window. Nothing
@@ -2759,6 +2848,10 @@ public sealed partial class TeamsClient : IDisposable
                 continue;
             }
 
+            // Whether this control may be looked for outside the meeting window
+            // right now. Read off a state already settled above it this pass.
+            var elsewhere = MayLookElsewhere(spec, snap.States);
+
             // Controls whose state is "something else exists": grid view is an
             // overlay, presenter view is the notes pane. Read first, because in
             // grid view the button that opened it has left the tree — which is
@@ -2774,7 +2867,7 @@ public sealed partial class TeamsClient : IDisposable
 
                 var on = isGrid && _gridPresent.HasValue
                     ? _gridPresent.Value
-                    : FindAnywhere(win, spec.ActiveWhenPresentAutomationId!) is not null;
+                    : FindPresent(win, spec, elsewhere) is not null;
 
                 // The grid overlay unmounts the slide-show surface, and with it
                 // the notes pane that presenter view is judged by. Reading it
@@ -2830,12 +2923,28 @@ public sealed partial class TeamsClient : IDisposable
             }
 
             var el = ResolveControl(key, spec);
+            if (el is null && elsewhere && !string.IsNullOrEmpty(spec.AutomationId))
+                el = FindAnywhere(win, spec.AutomationId);
             if (el is null)
             {
                 snap.Available[key] = false;
                 _lastAvailable[key] = false;
                 // Presence already decided this one; do not overwrite it.
-                if (!presenceState && _lastStates.TryGetValue(key, out var carried)) snap.States[key] = carried;
+                if (!presenceState)
+                {
+                    // A control that exists only while another is on goes off
+                    // with it, rather than keeping what it last read: annotation
+                    // ends when the sharing does.
+                    if (IsGatedOff(spec, snap.States))
+                    {
+                        snap.States[key] = false;
+                        _lastStates[key] = false;
+                    }
+                    else if (_lastStates.TryGetValue(key, out var carried))
+                    {
+                        snap.States[key] = carried;
+                    }
+                }
                 PublishToolColor(snap, key, spec, null);
                 continue;
             }
@@ -2952,6 +3061,33 @@ public sealed partial class TeamsClient : IDisposable
         return TryInvoke(el);
     }
 
+    /// <summary>
+    /// Finds a toolbar control to press, with the render widget a click on it
+    /// belongs to. Only a control scoped to another's state is looked for in
+    /// Teams' other windows, and then whatever that state last read: the press
+    /// is explicit, and the last snapshot may not have caught up with it.
+    /// </summary>
+    private (AutomationElement? el, IntPtr widget) LocateForPress(AutomationElement win, string target, ControlSpec spec)
+    {
+        var el = ResolveControl(target, spec);
+        if (el is not null || string.IsNullOrEmpty(spec.OtherWindowsWhile)) return (el, _renderWidget);
+        return FindInOtherWindows(win, spec.AutomationId);
+    }
+
+    /// <summary>
+    /// Presses a control that may sit in a window other than the meeting's: the
+    /// click goes to the render widget of the window it is actually in, and
+    /// only once its center is confirmed to be inside that widget.
+    /// </summary>
+    private bool PressIn(IntPtr widget, AutomationElement el)
+    {
+        if (widget == _renderWidget) return Press(el);
+        if (InputPoster.TryClickInside(widget, el)) return true;
+
+        Console.Error.WriteLine("posted click unavailable outside the meeting window; falling back to UIA Invoke (window will activate)");
+        return TryInvoke(el);
+    }
+
     private static bool TryInvoke(AutomationElement el)
     {
         try
@@ -3036,6 +3172,28 @@ public sealed partial class TeamsClient : IDisposable
     /// clicking away would. Groups *inside* the popup also expose Invoke but do
     /// nothing, so the popup Window is used as the landmark.
     /// </summary>
+    /// <summary>
+    /// Closes a menu without clicking anything or sending a key, for an item
+    /// Teams may answer with a dialog.
+    ///
+    /// DismissFlyout's later rungs post clicks and invoke ancestors, any of
+    /// which lands on a modal dialog's backdrop and cancels it - so "Stop
+    /// recording?" would vanish the moment it appeared. Collapsing the menu
+    /// button is the one dismissal a dialog cannot receive. If that is not
+    /// enough the menu stays open, and the next press clears it.
+    /// </summary>
+    private void CloseMenuGently(AutomationElement win, AutomationElement? host, string? menuId)
+    {
+        // Choosing an item often closes the menu by itself.
+        if (WaitForDismissed(win, host, 600)) return;
+
+        var fresh = string.IsNullOrEmpty(menuId) ? host : FindAnywhere(win, menuId!) ?? host;
+        if (fresh is not null) Guarded(() => TryCollapse(fresh));
+        if (WaitForDismissed(win, fresh, 700)) return;
+
+        Console.Error.WriteLine("left a Teams menu open rather than risk cancelling a dialog it raised");
+    }
+
     private void DismissFlyout(
         AutomationElement win,
         AutomationElement? anchor,
@@ -4310,7 +4468,7 @@ public sealed partial class TeamsClient : IDisposable
         // Direct toolbar control.
         if (string.IsNullOrEmpty(spec.Menu))
         {
-            var el = ResolveControl(target, spec);
+            var (el, widget) = LocateForPress(win, target, spec);
             if (el is null)
             {
                 // Teams unmounts the slide-show subtree whenever a flyout opens,
@@ -4326,12 +4484,12 @@ public sealed partial class TeamsClient : IDisposable
                 Console.Error.WriteLine($"control '{target}' not in the tree; waking accessibility and retrying");
                 EnableAccessibility(force: true);
                 Thread.Sleep(RetrySettleMs);
-                el = ResolveControl(target, spec);
+                (el, widget) = LocateForPress(win, target, spec);
             }
             if (el is null) return (false, $"control '{target}' not found");
             if (!SafeEnabled(el)) return (false, $"control '{target}' is disabled");
 
-            return Press(el) ? (true, null) : (false, $"could not invoke '{target}'");
+            return PressIn(widget, el) ? (true, null) : (false, $"could not invoke '{target}'");
         }
 
         // Flyout-nested control: open the menu, click the item, make sure it closed.
@@ -4366,6 +4524,7 @@ public sealed partial class TeamsClient : IDisposable
 
         AutomationElement? item = null;
         var cameraPaneUsed = false;
+        var pressed = false;
         try
         {
             // A nested menu has to be opened before its items exist. Opened the
@@ -4476,6 +4635,7 @@ public sealed partial class TeamsClient : IDisposable
             }
 
             if (!Press(item)) return (false, $"could not invoke item for '{target}'");
+            pressed = true;
             stages.Mark("click");
 
             if (wasChecked.HasValue) _lastStates[target] = !wasChecked.Value;
@@ -4504,6 +4664,20 @@ public sealed partial class TeamsClient : IDisposable
                 // Navigating to the settings pane dismisses the flyout. Its
                 // own cleanup must not be followed by a click into the meeting.
                 if (cameraPaneUsed) return;
+
+                // Teams may have answered with a dialog of its own - "Stop
+                // recording?" - which is the user's to answer. A click on inert
+                // space lands on its backdrop and every rung after it can too,
+                // and any of them cancels it, so the menu is only asked to
+                // collapse.
+                if (spec.MayOpenDialog && pressed)
+                {
+                    CloseMenuGently(win, host, spec.Menu);
+                    stages.Mark("collapse");
+                    stages.ReportIfSlow(target, SlowFlyoutMs);
+                    return;
+                }
+
                 // Two problems, one fix. The flyout does not reliably close on
                 // its own, and after a selection Teams swallows the next click
                 // on that menu button. A click on inert space dismisses the

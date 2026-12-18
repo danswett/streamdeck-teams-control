@@ -958,6 +958,8 @@ public static class Program
                 ActivePattern = Str(o, "activePattern") ?? inherited?.ActivePattern,
                 InactivePattern = Str(o, "inactivePattern") ?? inherited?.InactivePattern,
                 ActiveWhenPresentAutomationId = Str(o, "activeWhenPresentAutomationId") ?? inherited?.ActiveWhenPresentAutomationId,
+                OtherWindowsWhile = Str(o, "otherWindowsWhile") ?? inherited?.OtherWindowsWhile,
+                MayOpenDialog = Bool(o, "mayOpenDialog", inherited?.MayOpenDialog ?? false),
                 OffAutomationId = Str(o, "offAutomationId") ?? inherited?.OffAutomationId,
                 OffName = Str(o, "offName") ?? inherited?.OffName,
                 Surface = Str(o, "surface") ?? inherited?.Surface,

@@ -1,0 +1,123 @@
+using TeamsBridge;
+using Xunit;
+
+namespace TeamsBridge.Tests;
+
+/// <summary>
+/// Controls that live outside the meeting window, or that Teams answers with a
+/// dialog: annotation sits on the presenter toolbar Teams shows as a window of
+/// its own while sharing, and "Stop recording?" must survive the menu cleanup.
+/// </summary>
+public class ScopedControlTests
+{
+    private static readonly Dictionary<string, bool> Sharing = new() { ["share"] = true };
+    private static readonly Dictionary<string, bool> NotSharing = new() { ["share"] = false };
+    private static readonly Dictionary<string, bool> ShareUnread = new();
+
+    [Fact]
+    public void A_scoped_control_looks_elsewhere_only_while_its_control_reads_on()
+    {
+        var annotate = Defaults.Config().Controls["annotate"];
+
+        Assert.True(TeamsClient.MayLookElsewhere(annotate, Sharing));
+        Assert.False(TeamsClient.MayLookElsewhere(annotate, NotSharing));
+        // Unread is not on: the search stays where it is cheap.
+        Assert.False(TeamsClient.MayLookElsewhere(annotate, ShareUnread));
+    }
+
+    [Fact]
+    public void An_unscoped_control_never_asks_to_look_elsewhere()
+    {
+        var people = Defaults.Config().Controls["people"];
+
+        Assert.False(TeamsClient.MayLookElsewhere(people, Sharing));
+        Assert.False(TeamsClient.IsGatedOff(people, NotSharing));
+    }
+
+    [Fact]
+    public void A_scoped_control_is_off_only_when_its_control_reads_off_not_when_unread()
+    {
+        // Annotation ends with the share, so a key must not stay lit with the
+        // last reading once sharing stops. Unread says nothing either way.
+        var annotate = Defaults.Config().Controls["annotate"];
+
+        Assert.True(TeamsClient.IsGatedOff(annotate, NotSharing));
+        Assert.False(TeamsClient.IsGatedOff(annotate, Sharing));
+        Assert.False(TeamsClient.IsGatedOff(annotate, ShareUnread));
+    }
+
+    [Fact]
+    public void Scoped_controls_are_read_after_the_control_they_depend_on()
+    {
+        // The gate is read off this pass's states, so the control it names has
+        // to have been read first - whatever order the file lists them in.
+        var controls = new Dictionary<string, ControlSpec>
+        {
+            ["annotate"] = new() { AutomationId = "annotation-button", OtherWindowsWhile = "share" },
+            ["mute"] = new() { AutomationId = "microphone-button" },
+            ["share"] = new() { AutomationId = "share-button" },
+            ["chat"] = new() { AutomationId = "chat-button" }
+        };
+
+        var order = TeamsClient.ReadingOrder(controls).Select(kv => kv.Key).ToArray();
+
+        Assert.Equal(new[] { "mute", "share", "chat", "annotate" }, order);
+    }
+
+    [Fact]
+    public void The_built_in_scopes_all_name_a_control_that_reads_state()
+    {
+        var controls = Defaults.Config().Controls;
+        foreach (var (key, spec) in controls)
+        {
+            if (string.IsNullOrEmpty(spec.OtherWindowsWhile)) continue;
+            Assert.True(controls.TryGetValue(spec.OtherWindowsWhile!, out var gate), $"{key} names a missing control");
+            Assert.True(gate!.ActiveRegex is not null || !string.IsNullOrEmpty(gate.ActiveWhenPresentAutomationId),
+                $"{key} depends on '{spec.OtherWindowsWhile}', which never reads on");
+            Assert.True(string.IsNullOrEmpty(gate.OtherWindowsWhile), $"{key} depends on a control that is itself scoped");
+        }
+    }
+
+    [Theory]
+    [InlineData("record")]
+    [InlineData("annotate")]
+    public void Direct_mode_leaves_dialog_raising_and_other_window_controls_to_UI_Automation(string target)
+    {
+        // The menu walk closes its menu with Escape, which would land on "Stop
+        // recording?"; and the page it drives is the meeting's, not the
+        // presenter toolbar's.
+        Assert.True(DomActuator.LeavesToUiAutomation(Defaults.Config().Controls[target]));
+    }
+
+    [Theory]
+    [InlineData("mute")]
+    [InlineData("people")]
+    [InlineData("react-like")]
+    public void Direct_mode_still_takes_ordinary_controls(string target)
+    {
+        Assert.False(DomActuator.LeavesToUiAutomation(Defaults.Config().Controls[target]));
+    }
+
+    [Fact]
+    public void Each_dialog_or_scope_flag_alone_sends_a_control_to_UI_Automation()
+    {
+        Assert.True(DomActuator.LeavesToUiAutomation(new ControlSpec { Menu = "more", MenuItemAutomationId = "x", MayOpenDialog = true }));
+        Assert.True(DomActuator.LeavesToUiAutomation(new ControlSpec { AutomationId = "x", OtherWindowsWhile = "share" }));
+        Assert.False(DomActuator.LeavesToUiAutomation(new ControlSpec { AutomationId = "x" }));
+    }
+
+    [Theory]
+    [InlineData(0, 0, true)]
+    [InlineData(99, 49, true)]
+    [InlineData(100, 10, false)]
+    [InlineData(10, 50, false)]
+    [InlineData(-1, 10, false)]
+    [InlineData(10, -1, false)]
+    public void A_click_outside_the_window_it_is_posted_to_is_refused(int x, int y, bool inside)
+    {
+        // A posted click lands at its coordinates in whatever window it is
+        // posted to; a control in another window would otherwise take the
+        // click somewhere unrelated in the meeting.
+        Assert.Equal(inside, InputPoster.IsInside(100, 50, x, y));
+    }
+}
