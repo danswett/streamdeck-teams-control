@@ -92,6 +92,7 @@ the same accessibility layer screen readers use.
 | **People** | availability only | Toggles the participant roster |
 | **Record Meeting** | ✅ recording / not | Starts or stops recording from Teams' More menu; Teams asks you to confirm either way. Lit while the meeting is recorded or transcribed by anyone |
 | **Annotate Screen** | ✅ annotating / not | Only while you share a screen or window; opens Teams' folded sharing bar to press its Annotate button |
+| **Annotate: Laser Pointer / Pen / Highlighter / Eraser** | ✅ active tool | Only while annotation is on; tracks a tool picked in Teams too |
 | **Leave** | availability only | Press opens Teams' confirmation; hold to answer it |
 
 ### Presenting a deck

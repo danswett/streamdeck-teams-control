@@ -256,6 +256,10 @@ public enum Defaults {
                 otherWindowsWhile: "share",
                 revealHostAutomationId: "share-button"
             ),
+            "annotate-laser": annotationTool("InkToolButtonId-7"),
+            "annotate-pen": annotationTool("InkToolButtonId-1"),
+            "annotate-highlighter": annotationTool("InkToolButtonId-5"),
+            "annotate-eraser": annotationTool("InkToolButtonId-6"),
             "hand": ControlSpec(
                 menu: "reaction-menu-button",
                 menuItemAutomationId: "raisehands-button"
@@ -370,6 +374,11 @@ public enum Defaults {
             ),
         ]
         return c
+    }
+
+    /// One of the drawing tools on the annotation layer; see sidecar/Defaults.cs.
+    private static func annotationTool(_ automationId: String) -> ControlSpec {
+        ControlSpec(automationId: automationId, stateFromSelection: true, otherWindowsWhile: "share")
     }
 
     public static func overlay(_ base: SelectorConfig, json: String) -> SelectorConfig {

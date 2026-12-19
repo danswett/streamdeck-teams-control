@@ -131,8 +131,13 @@ public class ScopedControlTests
         var ids = TeamsClient.ScopedIds(Defaults.Config().Controls, "microphone-button");
 
         Assert.Equal(
-            new[] { "annotation-button", "annotationClickThroughButton", "microphone-button", "recording-indicator-custom", "share-button" },
-            ids.Order().ToArray());
+            new[]
+            {
+                "InkToolButtonId-1", "InkToolButtonId-5", "InkToolButtonId-6", "InkToolButtonId-7",
+                "annotation-button", "annotationClickThroughButton",
+                "microphone-button", "recording-indicator-custom", "share-button"
+            },
+            ids.Order(StringComparer.Ordinal).ToArray());
         Assert.DoesNotContain("roster-button", ids);
     }
 
@@ -171,5 +176,50 @@ public class ScopedControlTests
         // Presence-based, but read in the meeting window at the next snapshot.
         Assert.False(TeamsClient.ShowsResultElsewhere(controls["ppt-grid"]));
         Assert.False(TeamsClient.ShowsResultElsewhere(controls["mute"]));
+        // Selection changes on the spot, and the post-press re-read sees it.
+        Assert.False(TeamsClient.ShowsResultElsewhere(controls["annotate-pen"]));
+    }
+
+    [Fact]
+    public void Only_a_press_on_the_folding_sharing_bar_folds_its_window_afterwards()
+    {
+        // The annotation layer is not a bar that folds: telling it it lost
+        // focus could only disturb the drawing it is there for.
+        var controls = Defaults.Config().Controls;
+        Assert.True(TeamsClient.FoldsAfterPress(controls["annotate"]));
+        foreach (var tool in AnnotationTools) Assert.False(TeamsClient.FoldsAfterPress(controls[tool]));
+        Assert.False(TeamsClient.FoldsAfterPress(controls["mute"]));
+    }
+
+    private static readonly string[] AnnotationTools =
+        ["annotate-laser", "annotate-pen", "annotate-highlighter", "annotate-eraser"];
+
+    [Fact]
+    public void Annotation_tools_read_their_selection_on_the_layer_while_sharing()
+    {
+        var controls = Defaults.Config().Controls;
+        foreach (var tool in AnnotationTools)
+        {
+            var spec = controls[tool];
+            Assert.True(spec.StateFromSelection, $"{tool} should read state from its selection");
+            // Searched for beyond the meeting window only while sharing, and
+            // left to UI Automation, since the layer is not the meeting's page.
+            Assert.True(TeamsClient.MayLookElsewhere(spec, Sharing), tool);
+            Assert.False(TeamsClient.MayLookElsewhere(spec, NotSharing), tool);
+            Assert.True(TeamsClient.IsGatedOff(spec, NotSharing), tool);
+            Assert.True(DomActuator.LeavesToUiAutomation(spec), tool);
+            // Only on the layer, which annotation opens: nothing to hover open.
+            Assert.Null(spec.RevealHostAutomationId);
+            // Not PowerPoint Live's: no ink color, role or slide-show surface.
+            Assert.False(spec.ColorFromName, tool);
+            Assert.Null(spec.RequiresRole);
+            Assert.Null(spec.Surface);
+            Assert.Null(spec.Validate());
+        }
+
+        // As captured: laser, pen, highlighter and eraser.
+        Assert.Equal(
+            new[] { "InkToolButtonId-7", "InkToolButtonId-1", "InkToolButtonId-5", "InkToolButtonId-6" },
+            AnnotationTools.Select(tool => controls[tool].AutomationId).ToArray());
     }
 }

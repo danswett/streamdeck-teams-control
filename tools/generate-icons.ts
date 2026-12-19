@@ -93,19 +93,24 @@ for (const [name, { glyph, danger }] of Object.entries(ACTIONS)) {
  * transparent background, and colored artwork there is what got v1.8.2 sent
  * back — so the list uses the tool's Fluent glyph like every other action.
  */
-const TOOL_ACTIONS: Record<string, string> = {
-	"ppt-cursor": "pptCursor",
-	"ppt-laser": "pptLaser",
-	"ppt-pen": "pptPen",
-	"ppt-highlighter": "pptHighlighter",
-	"ppt-eraser": "pptEraser"
+const TOOL_ACTIONS: Record<string, { glyph: string; art?: string }> = {
+	"ppt-cursor": { glyph: "pptCursor" },
+	"ppt-laser": { glyph: "pptLaser" },
+	"ppt-pen": { glyph: "pptPen" },
+	"ppt-highlighter": { glyph: "pptHighlighter" },
+	"ppt-eraser": { glyph: "pptEraser" },
+	// Screen annotation's tools share PowerPoint Live's artwork.
+	"annotate-laser": { glyph: "pptLaser", art: "ppt-laser" },
+	"annotate-pen": { glyph: "pptPen", art: "ppt-pen" },
+	"annotate-highlighter": { glyph: "pptHighlighter", art: "ppt-highlighter" },
+	"annotate-eraser": { glyph: "pptEraser", art: "ppt-eraser" }
 };
 
-for (const [name, glyph] of Object.entries(TOOL_ACTIONS)) {
+for (const [name, { glyph, art = name }] of Object.entries(TOOL_ACTIONS)) {
 	const dir = path.join(IMGS, "actions", name);
-	const icon = TOOL_ICONS[name];
-	if (!icon) throw new Error(`no captured artwork for ${name}`);
-	const ink = TOOL_DEFAULT_COLOR[name] ?? "#FFFFFF";
+	const icon = TOOL_ICONS[art];
+	if (!icon) throw new Error(`no captured artwork for ${art}`);
+	const ink = TOOL_DEFAULT_COLOR[art] ?? "#FFFFFF";
 
 	mkdirSync(dir, { recursive: true });
 	write(path.join(dir, "icon.svg"), renderGlyph(glyph, "on"));

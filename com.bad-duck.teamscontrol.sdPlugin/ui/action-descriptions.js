@@ -54,7 +54,19 @@ globalThis.ACTION_DESCRIPTIONS = {
 		"Starts or stops recording the meeting from Teams' More menu, which also starts or stops transcription where your organization pairs the two. Teams asks you to confirm in its own dialog before it starts or stops a recording, so answer it in Teams. The key turns red while the meeting is being recorded or transcribed, whoever started it. Only works where Teams lets you record.",
 
 	"com.bad-duck.teamscontrol.annotate":
-		"Starts or stops annotation while you share your screen or a window, so attendees can draw on what you share. Teams keeps the button on its sharing bar, which folds away while the mouse is elsewhere, so the key opens that bar to press it. The key stays dim when you are not sharing and lights up while annotation is on. A deck shared through PowerPoint Live has its own pen, laser and highlighter keys instead.",
+		"Starts or stops annotation while you share your screen or a window, so attendees can draw on what you share. Teams keeps the button on its sharing bar, which folds away while the mouse is elsewhere, so the key opens that bar to press it. The key stays dim when you are not sharing and lights up while annotation is on. Pair it with the Annotate tool keys to pick the laser pointer, pen, highlighter or eraser. A deck shared through PowerPoint Live has its own pen, laser and highlighter keys instead.",
+
+	"com.bad-duck.teamscontrol.annotate-laser":
+		"Selects the laser pointer on a shared screen or window while annotation is on, so you can point without drawing. The key stays dim until annotation starts, then lights while the laser is the tool in use, including when you pick it in Teams.",
+
+	"com.bad-duck.teamscontrol.annotate-pen":
+		"Selects the pen on a shared screen or window while annotation is on. The key stays dim until annotation starts, then lights while the pen is the tool in use, including when you pick it in Teams. Color and thickness are chosen in Teams.",
+
+	"com.bad-duck.teamscontrol.annotate-highlighter":
+		"Selects the highlighter on a shared screen or window while annotation is on. The key stays dim until annotation starts, then lights while the highlighter is the tool in use, including when you pick it in Teams. Color and thickness are chosen in Teams.",
+
+	"com.bad-duck.teamscontrol.annotate-eraser":
+		"Selects the eraser on a shared screen or window while annotation is on, to remove what has been drawn. The key stays dim until annotation starts, then lights while the eraser is the tool in use, including when you pick it in Teams.",
 
 	"com.bad-duck.teamscontrol.leave":
 		"Leaves the meeting. This cannot be undone, so the key offers a press-and-hold guard below: with it on, the key must be held for about a second, and a quick tap is ignored rather than reported as an error. Off by default.",

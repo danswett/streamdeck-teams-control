@@ -158,7 +158,7 @@ for (const [label, file] of docs) {
 // Action names quoted in prose must exist.
 const readme = read(path.join(ROOT, "README.md"));
 const names = new Set(actions.map((a) => a.Name));
-for (const m of readme.matchAll(/\*\*(PPT (?:Live|Attendee|Presenter): [^*]+)\*\*/g)) {
+for (const m of readme.matchAll(/\*\*((?:PPT (?:Live|Attendee|Presenter)|Annotate): [^*]+)\*\*/g)) {
 	const claimed = m[1];
 	// Rows may cover several keys at once ("Previous / Next Slide").
 	if (names.has(claimed)) continue;
