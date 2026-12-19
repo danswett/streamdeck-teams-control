@@ -172,5 +172,25 @@ internal static class InputPoster
         return PostMessage(renderWidget, WM_MOUSEMOVE, IntPtr.Zero, MakeLParam(width / 2, height / 2));
     }
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
+
+    private const uint GA_ROOT = 2;
+    private const uint WM_ACTIVATE = 0x0006;
+    private const int WA_INACTIVE = 0;
+
+    /// <summary>
+    /// Posts a deactivation to the top-level window holding the render widget,
+    /// which Chromium handles as the window losing focus. Nothing is activated
+    /// in its place and no input is sent. Measured on Teams' sharing bar: two
+    /// WM_KILLFOCUS variants changed nothing, while this folded it.
+    /// </summary>
+    public static bool TryDeactivate(IntPtr renderWidget)
+    {
+        if (renderWidget == IntPtr.Zero || !IsWindow(renderWidget)) return false;
+        var root = GetAncestor(renderWidget, GA_ROOT);
+        return root != IntPtr.Zero && PostMessage(root, WM_ACTIVATE, (IntPtr)WA_INACTIVE, IntPtr.Zero);
+    }
+
     private static IntPtr MakeLParam(int x, int y) => (IntPtr)((y << 16) | (x & 0xFFFF));
 }

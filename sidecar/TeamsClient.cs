@@ -4709,7 +4709,24 @@ public sealed partial class TeamsClient : IDisposable
             if (el is null) return (false, $"control '{target}' not found");
             if (!SafeEnabled(el)) return (false, $"control '{target}' is disabled");
 
-            return PressIn(widget, el) ? (true, null) : (false, $"could not invoke '{target}'");
+            if (!PressIn(widget, el)) return (false, $"could not invoke '{target}'");
+
+            // A press in another window - Teams' sharing bar - leaves it holding
+            // focus inside, so it stays unfolded over the shared screen until
+            // the pointer happens to pass over it. Telling that window it was
+            // deactivated folds it the way moving away does: measured, about
+            // 4 s later, Teams' own delay. Owed rather than sent at once, so
+            // the click is handled before the bar loses focus.
+            if (widget != _renderWidget)
+            {
+                DeferCleanup(() =>
+                {
+                    Thread.Sleep(FoldAfterPressMs);
+                    if (!InputPoster.TryDeactivate(widget))
+                        Console.Error.WriteLine($"could not tell the window holding '{target}' to fold");
+                });
+            }
+            return (true, null);
         }
 
         // Flyout-nested control: open the menu, click the item, make sure it closed.
@@ -4946,6 +4963,9 @@ public sealed partial class TeamsClient : IDisposable
         RunDeferredCleanup();
         _deferred = work;
     }
+
+    /// <summary>How long after a press in another window it is told to fold.</summary>
+    private const int FoldAfterPressMs = 500;
 
     private Action? _deferred;
 
