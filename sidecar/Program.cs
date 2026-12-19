@@ -427,7 +427,7 @@ public static class Program
                     Console.Error.WriteLine($"pre-join screen open; looking for the meeting every {intervals.PreJoin}ms");
                 wasAwaitingJoin = awaitingJoin;
 
-                currentPollMs = intervals.Next(snap.InkFlyoutOpen, snap.InMeeting, chasing, awaitingJoin);
+                currentPollMs = intervals.Next(snap.InkFlyoutOpen, snap.InMeeting, chasing, awaitingJoin, client.AwaitingResult);
                 nextPoll = Environment.TickCount64 + currentPollMs;
 
                 var fp = snap.Fingerprint();
