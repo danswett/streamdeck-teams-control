@@ -437,6 +437,74 @@
 			]
 		},
 		{
+			"Name": "Annotate: Laser Pointer",
+			"UUID": "com.bad-duck.teamscontrol.annotate-laser",
+			"Icon": "imgs/actions/annotate-laser/icon",
+			"Tooltip": "Use the laser pointer on a shared screen or window",
+			"Controllers": [
+				"Keypad"
+			],
+			"SupportedInMultiActions": true,
+			"UserTitleEnabled": false,
+			"States": [
+				{
+					"Image": "imgs/actions/annotate-laser/key",
+					"TitleAlignment": "bottom"
+				}
+			]
+		},
+		{
+			"Name": "Annotate: Pen",
+			"UUID": "com.bad-duck.teamscontrol.annotate-pen",
+			"Icon": "imgs/actions/annotate-pen/icon",
+			"Tooltip": "Draw with the pen on a shared screen or window",
+			"Controllers": [
+				"Keypad"
+			],
+			"SupportedInMultiActions": true,
+			"UserTitleEnabled": false,
+			"States": [
+				{
+					"Image": "imgs/actions/annotate-pen/key",
+					"TitleAlignment": "bottom"
+				}
+			]
+		},
+		{
+			"Name": "Annotate: Highlighter",
+			"UUID": "com.bad-duck.teamscontrol.annotate-highlighter",
+			"Icon": "imgs/actions/annotate-highlighter/icon",
+			"Tooltip": "Highlight on a shared screen or window",
+			"Controllers": [
+				"Keypad"
+			],
+			"SupportedInMultiActions": true,
+			"UserTitleEnabled": false,
+			"States": [
+				{
+					"Image": "imgs/actions/annotate-highlighter/key",
+					"TitleAlignment": "bottom"
+				}
+			]
+		},
+		{
+			"Name": "Annotate: Eraser",
+			"UUID": "com.bad-duck.teamscontrol.annotate-eraser",
+			"Icon": "imgs/actions/annotate-eraser/icon",
+			"Tooltip": "Erase annotation on a shared screen or window",
+			"Controllers": [
+				"Keypad"
+			],
+			"SupportedInMultiActions": true,
+			"UserTitleEnabled": false,
+			"States": [
+				{
+					"Image": "imgs/actions/annotate-eraser/key",
+					"TitleAlignment": "bottom"
+				}
+			]
+		},
+		{
 			"Name": "Leave",
 			"UUID": "com.bad-duck.teamscontrol.leave",
 			"Icon": "imgs/actions/leave/icon",

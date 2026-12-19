@@ -86,6 +86,16 @@ public static class Defaults
                 RevealHostAutomationId = "share-button"
             },
 
+            // The drawing tools on that annotation layer, a window of its own
+            // over the shared screen. They are a single-select group, so the
+            // tool in use is the selected one, and it follows a tool picked in
+            // Teams too. Gated on sharing rather than on annotation: a gate
+            // must be read in the meeting window, and annotation is not.
+            ["annotate-laser"] = AnnotationTool("InkToolButtonId-7"),
+            ["annotate-pen"] = AnnotationTool("InkToolButtonId-1"),
+            ["annotate-highlighter"] = AnnotationTool("InkToolButtonId-5"),
+            ["annotate-eraser"] = AnnotationTool("InkToolButtonId-6"),
+
             // ---- React flyout ----
             // Reaction buttons are labeled with the emoji itself, so they are
             // matched by AutomationId only.
@@ -302,5 +312,16 @@ public static class Defaults
                 RequiresRole = "presenter"
             }
         }
+    };
+
+    /// <summary>
+    /// One of the drawing tools on the annotation layer. Ids from Teams
+    /// 26345.300.5497.6982, checked in a live meeting on 2026-12-19.
+    /// </summary>
+    private static ControlSpec AnnotationTool(string automationId) => new()
+    {
+        AutomationId = automationId,
+        StateFromSelection = true,
+        OtherWindowsWhile = "share"
     };
 }

@@ -1118,11 +1118,12 @@ public class SelectorConfigTests : IDisposable
         var parsed = Program.ParseConfig(File.ReadAllText(path));
         Assert.NotNull(parsed);
 
-        foreach (var target in new[] { "record", "annotate" })
+        foreach (var target in new[] { "record", "annotate", "annotate-laser", "annotate-pen", "annotate-highlighter", "annotate-eraser" })
         {
             var shipped = parsed.Controls[target];
             var defaults = Defaults.Config().Controls[target];
             Assert.Equal(defaults.AutomationId, shipped.AutomationId);
+            Assert.Equal(defaults.StateFromSelection, shipped.StateFromSelection);
             Assert.Equal(defaults.Menu, shipped.Menu);
             Assert.Equal(defaults.MenuItemAutomationId, shipped.MenuItemAutomationId);
             Assert.Equal(defaults.ActiveWhenPresentAutomationId, shipped.ActiveWhenPresentAutomationId);

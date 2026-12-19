@@ -2055,6 +2055,14 @@ public sealed partial class TeamsClient : IDisposable
         !string.IsNullOrEmpty(spec.OtherWindowsWhile) && !string.IsNullOrEmpty(spec.ActiveWhenPresentAutomationId);
 
     /// <summary>
+    /// Whether the window a press landed in should be told to fold afterwards:
+    /// only one that folds, which is what naming a reveal host says. The
+    /// annotation layer's drawing tools sit in a window that stays put.
+    /// </summary>
+    internal static bool FoldsAfterPress(ControlSpec spec) =>
+        !string.IsNullOrEmpty(spec.OtherWindowsWhile) && !string.IsNullOrEmpty(spec.RevealHostAutomationId);
+
+    /// <summary>
     /// True for a while after such a press, so the worker looks again every
     /// second rather than at the meeting poll. At the meeting poll the key lit
     /// up to eight seconds after the press.
@@ -4717,7 +4725,7 @@ public sealed partial class TeamsClient : IDisposable
             // deactivated folds it the way moving away does: measured, about
             // 4 s later, Teams' own delay. Owed rather than sent at once, so
             // the click is handled before the bar loses focus.
-            if (widget != _renderWidget)
+            if (widget != _renderWidget && FoldsAfterPress(spec))
             {
                 DeferCleanup(() =>
                 {

@@ -10,7 +10,8 @@ import {
 	renderReaction,
 	renderReactionFrame,
 	renderSimple,
-	renderToggle
+	renderToggle,
+	renderTool
 } from "../icons";
 import { GuardedAction, TeamsAction, usable } from "./base";
 
@@ -219,6 +220,54 @@ export class AnnotateAction extends TeamsAction {
 		if (on === undefined) return renderGlyph("annotate", "unknown");
 		return renderGlyph("annotate", on ? "accent" : "on");
 	}
+}
+
+/**
+ * One of the drawing tools on the layer Teams opens over a shared screen while
+ * annotation is on. Like PowerPoint Live's, they are a single-select group, so
+ * the key lights while its tool is the one in use, including a tool picked in
+ * Teams itself. Drawn with PowerPoint Live's artwork in its default ink, which
+ * is also what annotation starts with: red laser and pen, yellow highlighter.
+ */
+abstract class AnnotationToolAction extends TeamsAction {
+	protected abstract readonly control: string;
+	/** The PowerPoint Live tool whose artwork this key shares. */
+	protected abstract readonly art: string;
+
+	protected override targetFor(): string {
+		return this.control;
+	}
+
+	protected override draw(state: TeamsState): string {
+		return renderTool(this.art, {
+			available: usable(state, this.control),
+			active: state.states[this.control] ?? false
+		});
+	}
+}
+
+@action({ UUID: "com.bad-duck.teamscontrol.annotate-laser" })
+export class AnnotateLaserAction extends AnnotationToolAction {
+	protected override readonly control = "annotate-laser";
+	protected override readonly art = "ppt-laser";
+}
+
+@action({ UUID: "com.bad-duck.teamscontrol.annotate-pen" })
+export class AnnotatePenAction extends AnnotationToolAction {
+	protected override readonly control = "annotate-pen";
+	protected override readonly art = "ppt-pen";
+}
+
+@action({ UUID: "com.bad-duck.teamscontrol.annotate-highlighter" })
+export class AnnotateHighlighterAction extends AnnotationToolAction {
+	protected override readonly control = "annotate-highlighter";
+	protected override readonly art = "ppt-highlighter";
+}
+
+@action({ UUID: "com.bad-duck.teamscontrol.annotate-eraser" })
+export class AnnotateEraserAction extends AnnotationToolAction {
+	protected override readonly control = "annotate-eraser";
+	protected override readonly art = "ppt-eraser";
 }
 
 /**
