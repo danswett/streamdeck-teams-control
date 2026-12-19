@@ -76,7 +76,7 @@ Teams never needs focus: keep working while you mute, react or raise your hand. 
 Requires Windows 10 or later (macOS in preview), Stream Deck 7.1 or later, and the Microsoft Teams desktop app. Not affiliated with or endorsed by Microsoft.
 ```
 
-1,482 characters.
+1,466 characters.
 
 That is within the 1,500 limit and above the 250 minimum, and the opening two
 sentences run to 251 characters, so the search-engine snippet reads as complete
