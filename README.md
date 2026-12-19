@@ -31,8 +31,10 @@ pressed something.
   button, or anywhere else.
 - **Teams never needs focus.** Keep typing in your editor. Teams is never pulled
   to the front and the cursor never moves.
-- **No keystrokes are sent.** Nothing is typed into whatever you happen to have
-  open, so there is no window for a shortcut to land in the wrong place.
+- **Nothing is typed into the app you are using.** No keystrokes reach whatever
+  you happen to have open, so there is no window for a shortcut to land in the
+  wrong place. The only key the plugin sends at all is an Escape posted straight
+  to Teams' own window, to close a Teams menu while Teams is in the background.
 - **Everything dims when it should.** Not in a meeting? The keys go gray. No deck
   being presented? The PowerPoint Live keys go with them.
 - **Optional profile switching.** The deck can follow the meeting — one layout

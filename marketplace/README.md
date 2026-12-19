@@ -71,7 +71,7 @@ On a Stream Deck + or + XL the dials set ink color and thickness, move through t
 
 Three bundled profiles can follow the meeting: meeting controls when you join, attendee or presenter tools when a deck goes up, and back again when it ends.
 
-Teams never needs focus: keep working while you mute, react or raise your hand. No keystrokes are sent, so nothing leaks into what you type, and no hotkeys are taken. Keys dim when no meeting is running.
+Teams never needs focus: keep working while you mute, react or raise your hand. Nothing is typed into the app you are using, and no hotkeys are taken. Keys dim when no meeting is running.
 
 Requires Windows 10 or later (macOS in preview), Stream Deck 7.1 or later, and the Microsoft Teams desktop app. Not affiliated with or endorsed by Microsoft.
 ```
@@ -844,7 +844,7 @@ PROFILES
 Three bundled profiles can move the deck on their own as a meeting goes, and back to your own profile when you leave. 15-key decks.
 
 STAYS OUT OF YOUR WAY
-Teams never needs to be in focus and is never pulled to the front. No keystrokes are sent, and no global hotkeys are reserved.
+Teams never needs to be in focus and is never pulled to the front. Nothing is typed into the app you are using, and no global hotkeys are reserved.
 
 REQUIREMENTS
 Windows 10 or later, Stream Deck 7.1 or later, and the Microsoft Teams desktop app. Windows only.
