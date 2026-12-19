@@ -50,6 +50,15 @@ struct ControlSpec {
      */
     var mayOpenDialog = false
 
+    /**
+     * What a folded window still shows when this control is out of sight in
+     * it: Teams' sharing bar folds down to "Stop sharing" and lays out
+     * annotation only while hovered. The Windows sidecar posts a mouse move
+     * into that window to open it; macOS has no way to hover a window without
+     * moving the pointer, so this is carried for parity and read nowhere.
+     */
+    var revealHostAutomationId: String?
+
     var activeRegex: NSRegularExpression? { Self.compile(activePattern) }
     var inactiveRegex: NSRegularExpression? { Self.compile(inactivePattern) }
     var menuItemRegex: NSRegularExpression? { Self.compile(menuItemName) }
@@ -243,9 +252,9 @@ public enum Defaults {
             ),
             "annotate": ControlSpec(
                 automationId: "annotation-button",
-                activePattern: #"^\s*stop\s+annotation"#,
-                inactivePattern: #"^\s*start\s+annotation"#,
-                otherWindowsWhile: "share"
+                activeWhenPresentAutomationId: "annotationClickThroughButton",
+                otherWindowsWhile: "share",
+                revealHostAutomationId: "share-button"
             ),
             "hand": ControlSpec(
                 menu: "reaction-menu-button",
@@ -453,6 +462,7 @@ public enum Defaults {
             if let v = o["stateFromFullDescription"] as? Bool { spec.stateFromFullDescription = v }
             if let v = o["otherWindowsWhile"] as? String { spec.otherWindowsWhile = v }
             if let v = o["mayOpenDialog"] as? Bool { spec.mayOpenDialog = v }
+            if let v = o["revealHostAutomationId"] as? String { spec.revealHostAutomationId = v }
             cfg.controls[key] = spec
         }
         return cfg

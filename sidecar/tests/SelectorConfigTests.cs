@@ -1075,7 +1075,7 @@ public class SelectorConfigTests : IDisposable
         var cfg = Program.ParseConfig("""
             {
               "controls": {
-                "record": { "menu": "more", "menuItemAutomationId": "rec", "otherWindowsWhile": "share", "mayOpenDialog": true }
+                "record": { "menu": "more", "menuItemAutomationId": "rec", "otherWindowsWhile": "share", "mayOpenDialog": true, "revealHostAutomationId": "bar" }
               }
             }
             """);
@@ -1083,6 +1083,7 @@ public class SelectorConfigTests : IDisposable
         var spec = cfg!.Controls["record"];
         Assert.Equal("share", spec.OtherWindowsWhile);
         Assert.True(spec.MayOpenDialog);
+        Assert.Equal("bar", spec.RevealHostAutomationId);
     }
 
     [Fact]
@@ -1101,10 +1102,12 @@ public class SelectorConfigTests : IDisposable
         Assert.True(spec.MayOpenDialog);
     }
 
-    [Fact]
-    public void A_blank_window_scope_is_rejected_rather_than_read_as_unscoped()
+    [Theory]
+    [InlineData(" ", null)]
+    [InlineData(null, " ")]
+    public void A_blank_window_scope_or_reveal_host_is_rejected_rather_than_read_as_none(string? scope, string? host)
     {
-        var spec = new ControlSpec { AutomationId = "x", OtherWindowsWhile = " " };
+        var spec = new ControlSpec { AutomationId = "x", OtherWindowsWhile = scope, RevealHostAutomationId = host };
         Assert.NotNull(spec.Validate());
     }
 
@@ -1125,6 +1128,7 @@ public class SelectorConfigTests : IDisposable
             Assert.Equal(defaults.ActiveWhenPresentAutomationId, shipped.ActiveWhenPresentAutomationId);
             Assert.Equal(defaults.ActivePattern, shipped.ActivePattern);
             Assert.Equal(defaults.InactivePattern, shipped.InactivePattern);
+            Assert.Equal(defaults.RevealHostAutomationId, shipped.RevealHostAutomationId);
             Assert.Equal(defaults.OtherWindowsWhile, shipped.OtherWindowsWhile);
             Assert.Equal(defaults.MayOpenDialog, shipped.MayOpenDialog);
         }
@@ -1149,18 +1153,23 @@ public class SelectorConfigTests : IDisposable
     }
 
     [Fact]
-    public void Annotation_is_read_from_its_name_and_only_looked_for_elsewhere_while_sharing()
+    public void Annotation_reads_the_layer_it_opens_and_is_revealed_from_the_folded_sharing_bar()
     {
         var spec = Defaults.Config().Controls["annotate"];
 
         Assert.Equal("annotation-button", spec.AutomationId);
+        // Measured live: Teams names the button "Annotate" whether annotation is
+        // on or off, so a name pattern could never read it. The layer Teams
+        // opens over the screen exists only while annotation is on.
+        Assert.Equal("annotationClickThroughButton", spec.ActiveWhenPresentAutomationId);
+        Assert.Null(spec.ActiveRegex);
+        Assert.Null(spec.InactiveRegex);
+        Assert.False(TeamsClient.PublishesLabel(spec));
+        // The folded sharing bar still shows Stop sharing; the meeting's compact
+        // view shows it too, but also the microphone, which rules it out.
+        Assert.Equal("share-button", spec.RevealHostAutomationId);
+        Assert.Equal("share-button", Defaults.Config().Controls["share"].AutomationId);
         Assert.Equal("share", spec.OtherWindowsWhile);
-        Assert.True(TeamsClient.PublishesLabel(spec));
-        Assert.Matches(spec.ActiveRegex!, "Stop annotation");
-        Assert.DoesNotMatch(spec.ActiveRegex!, "Start annotation");
-        Assert.Matches(spec.InactiveRegex!, "Start annotation");
-        Assert.DoesNotMatch(spec.InactiveRegex!, "Stop annotation");
-        Assert.True(Defaults.Config().Controls.ContainsKey(spec.OtherWindowsWhile!));
     }
 
     private static string FindRepoRoot()

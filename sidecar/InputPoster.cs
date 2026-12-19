@@ -156,5 +156,21 @@ internal static class InputPoster
     internal static bool IsInside(int width, int height, int x, int y) =>
         x >= 0 && y >= 0 && x < width && y < height;
 
+    /// <summary>
+    /// Posts a mouse move to the middle of the render widget's client area,
+    /// which is what hovering over the window looks like to Chromium. Nothing
+    /// is clicked and the pointer does not move.
+    /// </summary>
+    public static bool TryHover(IntPtr renderWidget)
+    {
+        if (renderWidget == IntPtr.Zero || !IsWindow(renderWidget)) return false;
+        if (!GetClientRect(renderWidget, out var client)) return false;
+
+        int width = client.Right - client.Left, height = client.Bottom - client.Top;
+        if (!IsInside(width, height, width / 2, height / 2)) return false;
+
+        return PostMessage(renderWidget, WM_MOUSEMOVE, IntPtr.Zero, MakeLParam(width / 2, height / 2));
+    }
+
     private static IntPtr MakeLParam(int x, int y) => (IntPtr)((y << 16) | (x & 0xFFFF));
 }

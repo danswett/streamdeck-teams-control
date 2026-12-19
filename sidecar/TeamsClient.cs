@@ -114,7 +114,7 @@ public sealed class ControlSpec
     /// windows are searched for this one - its button and its presence marker -
     /// as well as the meeting window.
     ///
-    /// Sharing a screen brings up a presenter toolbar that Teams draws as a
+    /// Sharing a screen brings up a sharing bar that Teams draws as a
     /// window of its own, and annotation is offered only there. Looking in
     /// every window means walking the chat window too, so a control that names
     /// this is only looked for elsewhere while sharing is on, and its presence
@@ -132,6 +132,18 @@ public sealed class ControlSpec
     /// the menu button to collapse, which no dialog can receive.
     /// </summary>
     public bool MayOpenDialog { get; set; }
+
+    /// <summary>
+    /// An element marking the window to hover when this control is missing.
+    ///
+    /// A few seconds after sharing starts, Teams folds its sharing bar down to
+    /// "Stop sharing" and lays out the rest - annotation among them - only
+    /// while the mouse is over it. A Teams window other than the meeting's that
+    /// shows this element but not the meeting probe is that folded bar: the
+    /// meeting's compact view shows both. A mouse move posted into it opens it
+    /// the way hovering does, without the pointer moving.
+    /// </summary>
+    public string? RevealHostAutomationId { get; set; }
 
     /// <summary>
     /// What to press to turn the control back off, when that is a different
@@ -195,6 +207,8 @@ public sealed class ControlSpec
             return "menuItemContainerDataTid must not be blank";
         if (OtherWindowsWhile is not null && string.IsNullOrWhiteSpace(OtherWindowsWhile))
             return "otherWindowsWhile must name a control";
+        if (RevealHostAutomationId is not null && string.IsNullOrWhiteSpace(RevealHostAutomationId))
+            return "revealHostAutomationId must not be blank";
         foreach (var (label, pattern) in new[]
                  {
                      ("activePattern", ActivePattern),
@@ -1842,6 +1856,73 @@ public sealed partial class TeamsClient : IDisposable
     }
 
     /// <summary>
+    /// The window to hover to bring a control into view: a Teams window other
+    /// than the meeting's that shows the control's reveal host but not the
+    /// meeting probe. Null when the control names none or no such window is
+    /// open.
+    ///
+    /// A snapshot asks on every poll while sharing, so the window found is
+    /// remembered and a miss is trusted like any other. A press asks for a
+    /// fresh answer.
+    /// </summary>
+    private AutomationElement? FindRevealHost(AutomationElement win, ControlSpec spec, bool fresh = false)
+    {
+        var hostId = spec.RevealHostAutomationId;
+        if (string.IsNullOrEmpty(hostId)) return null;
+
+        var key = $"reveal:{hostId}";
+        if (_cache.TryGetValue(key, out var cached) && IsAlive(cached) && IsRevealHost(cached, hostId!)) return cached;
+        _cache.Remove(key);
+
+        if (!fresh && _missingUntil.TryGetValue(key, out var until) && Environment.TickCount64 < until) return null;
+
+        foreach (var scope in SearchScopes(win))
+        {
+            if (Equals(scope, win) || !IsRevealHost(scope, hostId!)) continue;
+            _cache[key] = scope;
+            _missingUntil.Remove(key);
+            return scope;
+        }
+
+        _missingUntil[key] = Environment.TickCount64 + MissingRecheckMs;
+        return null;
+    }
+
+    private bool IsRevealHost(AutomationElement window, string hostId) =>
+        FindById(window, hostId) is not null && FindById(window, _config.MeetingProbeAutomationId) is null;
+
+    /// <summary>
+    /// Opens a folded window the way hovering does - one mouse move posted into
+    /// it, which moves no pointer - and waits for the control to be laid out.
+    ///
+    /// Measured on Teams' sharing bar: it opens about 0.2 s after the move, has
+    /// its buttons by 0.5 s, and folds itself up again about 4 s later unless
+    /// something inside it is pressed.
+    /// </summary>
+    private (AutomationElement? el, IntPtr widget) RevealByHovering(AutomationElement win, ControlSpec spec)
+    {
+        var host = FindRevealHost(win, spec, fresh: true);
+        if (host is null) return (null, IntPtr.Zero);
+
+        var widget = FindRenderWidget(host);
+        if (!InputPoster.TryHover(widget)) return (null, IntPtr.Zero);
+
+        var deadline = Environment.TickCount64 + RevealWaitMs;
+        while (Environment.TickCount64 < deadline)
+        {
+            Thread.Sleep(PopupScanIntervalMs);
+            var el = FindById(host, spec.AutomationId);
+            if (el is not null) return (el, widget);
+        }
+
+        Console.Error.WriteLine($"hovered the window holding '{spec.RevealHostAutomationId}', but '{spec.AutomationId}' did not appear in it");
+        return (null, IntPtr.Zero);
+    }
+
+    /// <summary>How long a hovered window has to lay out the control; three times what was measured.</summary>
+    private const int RevealWaitMs = 1_500;
+
+    /// <summary>
     /// How long a failed lookup is trusted before searching again.
     ///
     /// Longer than the meeting poll interval on purpose. At 1500 ms it was
@@ -2927,8 +3008,12 @@ public sealed partial class TeamsClient : IDisposable
                 el = FindAnywhere(win, spec.AutomationId);
             if (el is null)
             {
-                snap.Available[key] = false;
-                _lastAvailable[key] = false;
+                // Out of sight in a folded window a press can open is still
+                // there to be pressed: annotation, while the sharing bar is
+                // folded down to "Stop sharing".
+                var revealable = elsewhere && FindRevealHost(win, spec) is not null;
+                snap.Available[key] = revealable;
+                _lastAvailable[key] = revealable;
                 // Presence already decided this one; do not overwrite it.
                 if (!presenceState)
                 {
@@ -3065,13 +3150,16 @@ public sealed partial class TeamsClient : IDisposable
     /// Finds a toolbar control to press, with the render widget a click on it
     /// belongs to. Only a control scoped to another's state is looked for in
     /// Teams' other windows, and then whatever that state last read: the press
-    /// is explicit, and the last snapshot may not have caught up with it.
+    /// is explicit, and the last snapshot may not have caught up with it. Out
+    /// of sight in a folded window, it is revealed by hovering that window.
     /// </summary>
     private (AutomationElement? el, IntPtr widget) LocateForPress(AutomationElement win, string target, ControlSpec spec)
     {
         var el = ResolveControl(target, spec);
         if (el is not null || string.IsNullOrEmpty(spec.OtherWindowsWhile)) return (el, _renderWidget);
-        return FindInOtherWindows(win, spec.AutomationId);
+        return FindInOtherWindows(win, spec.AutomationId) is { el: not null } found
+            ? found
+            : RevealByHovering(win, spec);
     }
 
     /// <summary>

@@ -73,14 +73,17 @@ public static class Defaults
                 MayOpenDialog = true
             },
 
-            // Only on the presenter toolbar Teams shows while a screen or window
-            // is shared, which is a window of its own.
+            // Only on the sharing bar Teams shows while a screen or window is
+            // shared, which is a window of its own, and folds down to "Stop
+            // sharing" a few seconds in: a press opens it by hovering. The
+            // button reads "Annotate" either way, so whether annotation is on
+            // is read from the layer it opens over the screen.
             ["annotate"] = new()
             {
                 AutomationId = "annotation-button",
-                ActivePattern = @"^\s*stop\s+annotation",
-                InactivePattern = @"^\s*start\s+annotation",
-                OtherWindowsWhile = "share"
+                ActiveWhenPresentAutomationId = "annotationClickThroughButton",
+                OtherWindowsWhile = "share",
+                RevealHostAutomationId = "share-button"
             },
 
             // ---- React flyout ----

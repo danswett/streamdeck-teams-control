@@ -214,20 +214,22 @@ final class ParityTests: XCTestCase {
         XCTAssertEqual(spec.otherWindowsWhile, "share")
     }
 
-    func testAnnotationReadsItsStateFromItsName() throws {
+    func testAnnotationIsReadFromTheLayerItOpens() throws {
+        // Teams names the button "Annotate" whether or not annotation is on.
         let spec = try XCTUnwrap(Defaults.config().controls["annotate"])
         XCTAssertEqual(spec.automationId, "annotation-button")
-        XCTAssertTrue(spec.matches(spec.activeRegex, text: "Stop annotation"))
-        XCTAssertTrue(spec.matches(spec.inactiveRegex, text: "Start annotation"))
-        XCTAssertFalse(spec.matches(spec.activeRegex, text: "Start annotation"))
+        XCTAssertEqual(spec.activeWhenPresentAutomationId, "annotationClickThroughButton")
+        XCTAssertNil(spec.activePattern)
+        XCTAssertEqual(spec.revealHostAutomationId, "share-button")
         XCTAssertFalse(spec.mayOpenDialog)
     }
 
     func testTheDialogGuardAndWindowScopeCanBeOverlaid() {
-        let json = #"{"controls": {"people": {"mayOpenDialog": true, "otherWindowsWhile": "share"}}}"#
+        let json = #"{"controls": {"people": {"mayOpenDialog": true, "otherWindowsWhile": "share", "revealHostAutomationId": "bar"}}}"#
         let spec = Defaults.overlay(Defaults.config(), json: json).controls["people"]
         XCTAssertEqual(spec?.mayOpenDialog, true)
         XCTAssertEqual(spec?.otherWindowsWhile, "share")
+        XCTAssertEqual(spec?.revealHostAutomationId, "bar")
         XCTAssertEqual(spec?.automationId, "roster-button", "untouched keys keep their default")
     }
 
