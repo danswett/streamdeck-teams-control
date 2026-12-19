@@ -2,6 +2,10 @@ import streamDeck from "@elgato/streamdeck";
 
 import {
 	AnnotateAction,
+	AnnotateEraserAction,
+	AnnotateHighlighterAction,
+	AnnotateLaserAction,
+	AnnotatePenAction,
 	BlurAction,
 	CameraAction,
 	ChatAction,
@@ -73,6 +77,10 @@ streamDeck.actions.registerAction(new ChatAction());
 streamDeck.actions.registerAction(new PeopleAction());
 streamDeck.actions.registerAction(new RecordAction());
 streamDeck.actions.registerAction(new AnnotateAction());
+streamDeck.actions.registerAction(new AnnotateLaserAction());
+streamDeck.actions.registerAction(new AnnotatePenAction());
+streamDeck.actions.registerAction(new AnnotateHighlighterAction());
+streamDeck.actions.registerAction(new AnnotateEraserAction());
 streamDeck.actions.registerAction(new LeaveAction());
 streamDeck.actions.registerAction(new DirectModeAction());
 

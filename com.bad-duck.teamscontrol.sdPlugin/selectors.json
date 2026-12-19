@@ -224,6 +224,34 @@
 			"otherWindowsWhile": "share",
 			"revealHostAutomationId": "share-button"
 		},
+		"annotate-laser": {
+			"$comment": [
+				"The drawing tools on the annotation layer, a window of its own over",
+				"the shared screen, present only while annotation is on. A",
+				"single-select group, so the tool in use is the selected one. Gated",
+				"on sharing because a gate must be read in the meeting window. Ids",
+				"from Teams 26345.300.5497.6982, checked in a live meeting on",
+				"2026-12-19."
+			],
+			"automationId": "InkToolButtonId-7",
+			"stateFromSelection": true,
+			"otherWindowsWhile": "share"
+		},
+		"annotate-pen": {
+			"automationId": "InkToolButtonId-1",
+			"stateFromSelection": true,
+			"otherWindowsWhile": "share"
+		},
+		"annotate-highlighter": {
+			"automationId": "InkToolButtonId-5",
+			"stateFromSelection": true,
+			"otherWindowsWhile": "share"
+		},
+		"annotate-eraser": {
+			"automationId": "InkToolButtonId-6",
+			"stateFromSelection": true,
+			"otherWindowsWhile": "share"
+		},
 
 		"hand": {
 			"menu": "reaction-menu-button",
