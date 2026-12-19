@@ -4,7 +4,7 @@ import path from "node:path";
 import AdmZip from "adm-zip";
 import { DeviceType } from "@elgato/streamdeck";
 
-import { ATTENDEE, MEETING, PRESENTER, layoutSimilarity, profileFor, profilePath } from "../src/profiles";
+import { ATTENDEE, MEETING, PRESENTER, layoutFit, layoutSimilarity, profileFor, profilePath } from "../src/profiles";
 import { EMPTY_STATE, type TeamsState } from "../src/protocol";
 
 function state(over: Partial<TeamsState>): TeamsState {
@@ -444,6 +444,14 @@ describe("recognizing a layout on the deck", () => {
 		// Repeats count once each: two mute keys against one share one control of two.
 		expect(layoutSimilarity(["Keypad 0,0 x.mute", "Keypad 1,0 x.mute"], ["Keypad 0,0 x.mute"])).toBe(0.5);
 		expect(layoutSimilarity([], [])).toBe(0);
+	});
+
+	it("does not count the layout's removed keys against how much of the deck comes from it", () => {
+		const bundled = ["Keypad 0,0 x.mute", "Keypad 1,0 x.camera", "Keypad 2,0 x.leave", "Keypad 3,0 x.chat"];
+		expect(layoutFit(["Keypad 4,0 x.mute"], bundled)).toBe(1);
+		// Keys the layout never had do count: half of this deck is someone else's.
+		expect(layoutFit(["Keypad 0,0 x.mute", "Keypad 1,0 x.record"], bundled)).toBe(0.5);
+		expect(layoutFit([], bundled)).toBe(0);
 	});
 
 	it("keeps each deck's bundled layouts distinguishable by their controls alone", () => {
