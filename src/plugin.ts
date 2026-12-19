@@ -1,6 +1,7 @@
 import streamDeck from "@elgato/streamdeck";
 
 import {
+	AnnotateAction,
 	BlurAction,
 	CameraAction,
 	ChatAction,
@@ -13,6 +14,7 @@ import {
 	ReactLikeAction,
 	ReactLoveAction,
 	ReactWowAction,
+	RecordAction,
 	SelectCameraAction,
 	ShareAction,
 	SwapCameraAction
@@ -69,6 +71,8 @@ streamDeck.actions.registerAction(new BlurAction());
 streamDeck.actions.registerAction(new ShareAction());
 streamDeck.actions.registerAction(new ChatAction());
 streamDeck.actions.registerAction(new PeopleAction());
+streamDeck.actions.registerAction(new RecordAction());
+streamDeck.actions.registerAction(new AnnotateAction());
 streamDeck.actions.registerAction(new LeaveAction());
 streamDeck.actions.registerAction(new DirectModeAction());
 

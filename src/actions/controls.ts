@@ -184,6 +184,43 @@ export class PeopleAction extends TeamsAction {
 	}
 }
 
+@action({ UUID: "com.bad-duck.teamscontrol.record" })
+export class RecordAction extends TeamsAction {
+	protected override targetFor(): string {
+		return "record";
+	}
+
+	protected override draw(state: TeamsState): string {
+		// Lit red while the meeting is being recorded or transcribed, by anyone:
+		// that is what Teams' own indicator says, and the key reads it from there.
+		// Stopping goes through Teams' "Stop recording?", answered in Teams.
+		return renderToggle({
+			onKey: "recordStop",
+			offKey: "record",
+			onTone: "danger",
+			offTone: "on",
+			active: state.states["record"],
+			available: usable(state, "record")
+		});
+	}
+}
+
+@action({ UUID: "com.bad-duck.teamscontrol.annotate" })
+export class AnnotateAction extends TeamsAction {
+	protected override targetFor(): string {
+		return "annotate";
+	}
+
+	protected override draw(state: TeamsState): string {
+		// Only offered while a screen or window is shared. Highlighted while
+		// annotation is on, like background effects: the glyph has no "off" form.
+		if (!usable(state, "annotate")) return renderGlyph("annotate", "unavailable");
+		const on = state.states["annotate"];
+		if (on === undefined) return renderGlyph("annotate", "unknown");
+		return renderGlyph("annotate", on ? "accent" : "on");
+	}
+}
+
 /**
  * Base for the five meeting reactions. Each is its own action so they can be
  * dragged onto the deck individually, matching how Teams presents them.

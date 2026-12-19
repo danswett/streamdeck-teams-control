@@ -202,6 +202,44 @@ final class ParityTests: XCTestCase {
         XCTAssertNil(TeamsClient.capture(ppt.toolColorRegex, from: ""))
     }
 
+    // MARK: - Recording and annotation
+
+    func testRecordingIsAMoreMenuItemThatMayRaiseATeamsDialog() throws {
+        let spec = try XCTUnwrap(Defaults.config().controls["record"])
+        XCTAssertEqual(spec.menu, "callingButtons-showMoreBtn")
+        XCTAssertEqual(spec.menuItemAutomationId, "recording-button")
+        XCTAssertEqual(spec.activeWhenPresentAutomationId, "recording-indicator-custom")
+        // "Stop recording?" would be cancelled by the usual dismissal ladder.
+        XCTAssertTrue(spec.mayOpenDialog)
+        XCTAssertEqual(spec.otherWindowsWhile, "share")
+    }
+
+    func testAnnotationIsReadFromTheLayerItOpens() throws {
+        // Teams names the button "Annotate" whether or not annotation is on.
+        let spec = try XCTUnwrap(Defaults.config().controls["annotate"])
+        XCTAssertEqual(spec.automationId, "annotation-button")
+        XCTAssertEqual(spec.activeWhenPresentAutomationId, "annotationClickThroughButton")
+        XCTAssertNil(spec.activePattern)
+        XCTAssertEqual(spec.revealHostAutomationId, "share-button")
+        XCTAssertFalse(spec.mayOpenDialog)
+    }
+
+    func testTheDialogGuardAndWindowScopeCanBeOverlaid() {
+        let json = #"{"controls": {"people": {"mayOpenDialog": true, "otherWindowsWhile": "share", "revealHostAutomationId": "bar"}}}"#
+        let spec = Defaults.overlay(Defaults.config(), json: json).controls["people"]
+        XCTAssertEqual(spec?.mayOpenDialog, true)
+        XCTAssertEqual(spec?.otherWindowsWhile, "share")
+        XCTAssertEqual(spec?.revealHostAutomationId, "bar")
+        XCTAssertEqual(spec?.automationId, "roster-button", "untouched keys keep their default")
+    }
+
+    func testTheShippedFileKeepsTheRecordingDialogGuard() throws {
+        let json = try XCTUnwrap(ShippedSelectorsTests.shippedJSON())
+        let spec = try XCTUnwrap(Defaults.overlay(Defaults.config(), json: json).controls["record"])
+        XCTAssertTrue(spec.mayOpenDialog)
+        XCTAssertEqual(spec.otherWindowsWhile, "share")
+    }
+
     // MARK: - Controls that no action can reach
 
     func testEveryControlIsReachableFromTheManifest() throws {

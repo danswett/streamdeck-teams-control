@@ -108,5 +108,69 @@ internal static class InputPoster
         return PostMessage(renderWidget, WM_LBUTTONUP, IntPtr.Zero, lParam);
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetClientRect(IntPtr hWnd, out RECT rect);
+
+    /// <summary>
+    /// Clicks the center of an element only if that point lies inside the
+    /// render widget's client area.
+    ///
+    /// For a control in some window other than the meeting's. A posted click is
+    /// delivered wherever its coordinates say, with no check that anything of
+    /// the target is there, so a widget picked for the wrong window would take
+    /// a click on whatever it happens to show at that spot.
+    /// </summary>
+    public static bool TryClickInside(IntPtr renderWidget, AutomationElement element)
+    {
+        try
+        {
+            if (renderWidget == IntPtr.Zero || !IsWindow(renderWidget)) return false;
+
+            var rect = element.BoundingRectangle;
+            if (rect.Width <= 0 || rect.Height <= 0) return false;
+
+            var point = new POINT { X = rect.X + rect.Width / 2, Y = rect.Y + rect.Height / 2 };
+            if (!ScreenToClient(renderWidget, ref point)) return false;
+            if (!GetClientRect(renderWidget, out var client)) return false;
+            if (!IsInside(client.Right - client.Left, client.Bottom - client.Top, point.X, point.Y)) return false;
+
+            return TryClickPoint(renderWidget, rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Whether a client-area point lies within a width by height area.</summary>
+    internal static bool IsInside(int width, int height, int x, int y) =>
+        x >= 0 && y >= 0 && x < width && y < height;
+
+    /// <summary>
+    /// Posts a mouse move to the middle of the render widget's client area,
+    /// which is what hovering over the window looks like to Chromium. Nothing
+    /// is clicked and the pointer does not move.
+    /// </summary>
+    public static bool TryHover(IntPtr renderWidget)
+    {
+        if (renderWidget == IntPtr.Zero || !IsWindow(renderWidget)) return false;
+        if (!GetClientRect(renderWidget, out var client)) return false;
+
+        int width = client.Right - client.Left, height = client.Bottom - client.Top;
+        if (!IsInside(width, height, width / 2, height / 2)) return false;
+
+        return PostMessage(renderWidget, WM_MOUSEMOVE, IntPtr.Zero, MakeLParam(width / 2, height / 2));
+    }
+
     private static IntPtr MakeLParam(int x, int y) => (IntPtr)((y << 16) | (x & 0xFFFF));
 }

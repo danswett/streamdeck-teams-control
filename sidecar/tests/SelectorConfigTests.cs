@@ -1067,6 +1067,111 @@ public class SelectorConfigTests : IDisposable
         }
     }
 
+    [Fact]
+    public void ParseConfig_reads_the_window_scope_and_the_dialog_guard()
+    {
+        // Parsed field by field like every other selector, so a property left
+        // out of ParseConfig would load and quietly do nothing.
+        var cfg = Program.ParseConfig("""
+            {
+              "controls": {
+                "record": { "menu": "more", "menuItemAutomationId": "rec", "otherWindowsWhile": "share", "mayOpenDialog": true, "revealHostAutomationId": "bar" }
+              }
+            }
+            """);
+
+        var spec = cfg!.Controls["record"];
+        Assert.Equal("share", spec.OtherWindowsWhile);
+        Assert.True(spec.MayOpenDialog);
+        Assert.Equal("bar", spec.RevealHostAutomationId);
+    }
+
+    [Fact]
+    public void A_user_override_keeps_the_window_scope_and_dialog_guard_it_does_not_name()
+    {
+        // Retargeting the recording item after a Teams update must not drop the
+        // guard that keeps "Stop recording?" from being cancelled.
+        var bundled = Path.Combine(FindRepoRoot(), "com.bad-duck.teamscontrol.sdPlugin", "selectors.json");
+        var user = WriteTemp("""{"controls":{"record":{"menuItemAutomationId":"new-recording-id"}}}""");
+
+        var spec = Program.LoadConfig(bundled, user).Controls["record"];
+
+        Assert.Equal("new-recording-id", spec.MenuItemAutomationId);
+        Assert.Equal("callingButtons-showMoreBtn", spec.Menu);
+        Assert.Equal("share", spec.OtherWindowsWhile);
+        Assert.True(spec.MayOpenDialog);
+    }
+
+    [Theory]
+    [InlineData(" ", null)]
+    [InlineData(null, " ")]
+    public void A_blank_window_scope_or_reveal_host_is_rejected_rather_than_read_as_none(string? scope, string? host)
+    {
+        var spec = new ControlSpec { AutomationId = "x", OtherWindowsWhile = scope, RevealHostAutomationId = host };
+        Assert.NotNull(spec.Validate());
+    }
+
+    [Fact]
+    public void The_shipped_record_and_annotate_selectors_match_the_defaults()
+    {
+        var path = Path.Combine(FindRepoRoot(), "com.bad-duck.teamscontrol.sdPlugin", "selectors.json");
+        var parsed = Program.ParseConfig(File.ReadAllText(path));
+        Assert.NotNull(parsed);
+
+        foreach (var target in new[] { "record", "annotate" })
+        {
+            var shipped = parsed.Controls[target];
+            var defaults = Defaults.Config().Controls[target];
+            Assert.Equal(defaults.AutomationId, shipped.AutomationId);
+            Assert.Equal(defaults.Menu, shipped.Menu);
+            Assert.Equal(defaults.MenuItemAutomationId, shipped.MenuItemAutomationId);
+            Assert.Equal(defaults.ActiveWhenPresentAutomationId, shipped.ActiveWhenPresentAutomationId);
+            Assert.Equal(defaults.ActivePattern, shipped.ActivePattern);
+            Assert.Equal(defaults.InactivePattern, shipped.InactivePattern);
+            Assert.Equal(defaults.RevealHostAutomationId, shipped.RevealHostAutomationId);
+            Assert.Equal(defaults.OtherWindowsWhile, shipped.OtherWindowsWhile);
+            Assert.Equal(defaults.MayOpenDialog, shipped.MayOpenDialog);
+        }
+    }
+
+    [Fact]
+    public void Recording_is_a_More_menu_item_whose_state_is_Teams_own_indicator()
+    {
+        var spec = Defaults.Config().Controls["record"];
+
+        Assert.Equal("callingButtons-showMoreBtn", spec.Menu);
+        Assert.Equal("recording-button", spec.MenuItemAutomationId);
+        Assert.Equal("recording-indicator-custom", spec.ActiveWhenPresentAutomationId);
+        // Teams confirms a stop with a dialog that the usual menu cleanup would
+        // cancel, and the indicator is searched beyond the meeting window only
+        // while sharing moves it to the presenter toolbar.
+        Assert.True(spec.MayOpenDialog);
+        Assert.Equal("share", spec.OtherWindowsWhile);
+        // No off selector: a press always goes back through the menu.
+        Assert.Null(spec.OffAutomationId);
+        Assert.Null(spec.OffName);
+    }
+
+    [Fact]
+    public void Annotation_reads_the_layer_it_opens_and_is_revealed_from_the_folded_sharing_bar()
+    {
+        var spec = Defaults.Config().Controls["annotate"];
+
+        Assert.Equal("annotation-button", spec.AutomationId);
+        // Measured live: Teams names the button "Annotate" whether annotation is
+        // on or off, so a name pattern could never read it. The layer Teams
+        // opens over the screen exists only while annotation is on.
+        Assert.Equal("annotationClickThroughButton", spec.ActiveWhenPresentAutomationId);
+        Assert.Null(spec.ActiveRegex);
+        Assert.Null(spec.InactiveRegex);
+        Assert.False(TeamsClient.PublishesLabel(spec));
+        // The folded sharing bar still shows Stop sharing; the meeting's compact
+        // view shows it too, but also the microphone, which rules it out.
+        Assert.Equal("share-button", spec.RevealHostAutomationId);
+        Assert.Equal("share-button", Defaults.Config().Controls["share"].AutomationId);
+        Assert.Equal("share", spec.OtherWindowsWhile);
+    }
+
     private static string FindRepoRoot()
     {
         var dir = AppContext.BaseDirectory;

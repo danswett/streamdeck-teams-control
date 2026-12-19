@@ -47,6 +47,18 @@
 		"'menuItemContainerDataTid' scopes Direct camera lookups to the camera",
 		"listbox's data-tid; omission leaves webcam actions on the UI Automation path.",
 		"",
+		"'otherWindowsWhile' names another control. While that control reads on,",
+		"Teams' other windows are searched for this one too; otherwise only the",
+		"meeting window is. Sharing a screen puts Teams' sharing bar in a",
+		"window of its own, which is the only place annotation is offered.",
+		"'revealHostAutomationId' names what a folded window still shows when",
+		"this control is out of sight in it: a Teams window other than the",
+		"meeting's that shows it, but not the meeting probe, is hovered - one",
+		"posted mouse move, no click - so the control is laid out to be pressed.",
+		"'mayOpenDialog' marks a menu item Teams can answer with a dialog of its own",
+		"('Stop recording?'); its menu is then closed without a click or Escape,",
+		"either of which would cancel that dialog.",
+		"",
 		"NOTE: 'ppt-take-control' changes your ROLE. A successful press turns an",
 		"attendee into the presenter, so that key retires and every 'presenter' key",
 		"below becomes available. The sidecar re-reads state shortly after any press",
@@ -175,6 +187,42 @@
 		},
 		"people": {
 			"automationId": "roster-button"
+		},
+		"record": {
+			"$comment": [
+				"Teams' 'Record' item under More, which also starts or stops",
+				"transcription where Teams combines the two. The state is not read",
+				"from the menu: the toolbar carries 'recording-indicator-custom' only",
+				"while the meeting is being recorded or transcribed, on the sharing bar",
+				"too while sharing, so other Teams windows are searched for it only",
+				"while 'share' reads on. Starting asks 'Start recording and",
+				"transcription' (spoken language, what to record) and stopping asks",
+				"'Stop recording and transcription?'; mayOpenDialog keeps the menu's",
+				"cleanup from clicking or pressing Escape, which would cancel those.",
+				"Ids from Teams 26345.300.5497.6982, checked in a live meeting on",
+				"2026-12-18."
+			],
+			"menu": "callingButtons-showMoreBtn",
+			"menuItemAutomationId": "recording-button",
+			"activeWhenPresentAutomationId": "recording-indicator-custom",
+			"otherWindowsWhile": "share",
+			"mayOpenDialog": true
+		},
+		"annotate": {
+			"$comment": [
+				"'Annotate' while a screen or window is shared. Teams puts it only on",
+				"the sharing bar, a window of its own, which folds down to 'Stop",
+				"sharing' a few seconds in and lays out its other buttons only while",
+				"hovered. revealHostAutomationId names what that folded bar still",
+				"shows; a press hovers it first. The button reads 'Annotate' either",
+				"way, so the state comes from the annotation layer Teams opens over",
+				"the screen while annotation is on. Ids from Teams 26345.300.5497.6982,",
+				"checked in a live meeting on 2026-12-18."
+			],
+			"automationId": "annotation-button",
+			"activeWhenPresentAutomationId": "annotationClickThroughButton",
+			"otherWindowsWhile": "share",
+			"revealHostAutomationId": "share-button"
 		},
 
 		"hand": {

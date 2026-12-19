@@ -28,6 +28,8 @@ const ACTIONS: Record<string, { glyph: string; danger?: boolean }> = {
 	share: { glyph: "share" },
 	chat: { glyph: "chat" },
 	people: { glyph: "people" },
+	record: { glyph: "record" },
+	annotate: { glyph: "annotate" },
 	leave: { glyph: "leave", danger: true },
 
 	// PowerPoint Live.

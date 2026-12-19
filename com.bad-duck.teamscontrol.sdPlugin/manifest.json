@@ -403,6 +403,40 @@
 			]
 		},
 		{
+			"Name": "Record Meeting",
+			"UUID": "com.bad-duck.teamscontrol.record",
+			"Icon": "imgs/actions/record/icon",
+			"Tooltip": "Start or stop recording the meeting",
+			"Controllers": [
+				"Keypad"
+			],
+			"SupportedInMultiActions": true,
+			"UserTitleEnabled": false,
+			"States": [
+				{
+					"Image": "imgs/actions/record/key",
+					"TitleAlignment": "bottom"
+				}
+			]
+		},
+		{
+			"Name": "Annotate Screen",
+			"UUID": "com.bad-duck.teamscontrol.annotate",
+			"Icon": "imgs/actions/annotate/icon",
+			"Tooltip": "Start or stop annotation on a shared screen or window",
+			"Controllers": [
+				"Keypad"
+			],
+			"SupportedInMultiActions": true,
+			"UserTitleEnabled": false,
+			"States": [
+				{
+					"Image": "imgs/actions/annotate/key",
+					"TitleAlignment": "bottom"
+				}
+			]
+		},
+		{
 			"Name": "Leave",
 			"UUID": "com.bad-duck.teamscontrol.leave",
 			"Icon": "imgs/actions/leave/icon",
