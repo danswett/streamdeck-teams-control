@@ -3453,6 +3453,21 @@ public sealed partial class TeamsClient : IDisposable
         }
         rungs.Mark("hostPointFirst");
 
+        // Everything below can bring Teams to the front for a moment (#20),
+        // so while it is behind something else, try Escape first - delivered
+        // the only way measured to reach a background window: a posted
+        // activation and focus, the key, then a posted deactivation. None of it
+        // touches the real foreground; three of four tries closed the More
+        // menu in about 0.2 s with Teams never in front. The flyout is checked
+        // again just before the key goes, because Escape reaching a page with
+        // no menu open would act on the meeting instead.
+        if (!FocusGuard.IsTeamsInFront() && !IsFlyoutClosed(win, host) &&
+            InputPoster.TryPostEscapeWhile(_renderWidget, () => !IsFlyoutClosed(win, host)))
+        {
+            if (WaitForDismissed(win, host, 600)) { rungs.ReportIfSlow("dismiss:escape", SlowFlyoutMs); return; }
+        }
+        rungs.Mark("escape");
+
         // Ask the menu to close itself before clicking anything. This is the
         // only dismissal that cannot act on the meeting, and it matters most
         // during PowerPoint Live: a stray click on the slide surface advances
