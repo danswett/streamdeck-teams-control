@@ -1830,8 +1830,120 @@ public sealed partial class TeamsClient : IDisposable
     private AutomationElement? FindPresent(AutomationElement win, ControlSpec spec, bool elsewhere)
     {
         var id = spec.ActiveWhenPresentAutomationId!;
-        if (string.IsNullOrEmpty(spec.OtherWindowsWhile) || elsewhere) return FindAnywhere(win, id);
+        if (string.IsNullOrEmpty(spec.OtherWindowsWhile)) return FindAnywhere(win, id);
+        if (elsewhere) return FindElsewhere(win, id);
         return _index is not null ? _index.GetValueOrDefault(id) : FindById(win, id);
+    }
+
+    /// <summary>
+    /// Every AutomationId a scoped control may be looked for by outside the
+    /// meeting window - its own, its presence marker and its reveal host - and
+    /// the meeting probe whenever a reveal host needs telling apart from the
+    /// compact view. Fixed by the config, so built once.
+    /// </summary>
+    internal static string[] ScopedIds(IReadOnlyDictionary<string, ControlSpec> controls, string probe)
+    {
+        var ids = new List<string>();
+        void Add(string? id)
+        {
+            if (!string.IsNullOrEmpty(id) && !ids.Contains(id)) ids.Add(id);
+        }
+
+        foreach (var (_, spec) in controls)
+        {
+            if (string.IsNullOrEmpty(spec.OtherWindowsWhile)) continue;
+            Add(spec.AutomationId);
+            Add(spec.ActiveWhenPresentAutomationId);
+            if (string.IsNullOrEmpty(spec.RevealHostAutomationId)) continue;
+            Add(spec.RevealHostAutomationId);
+            Add(probe);
+        }
+        return ids.ToArray();
+    }
+
+    /// <summary>
+    /// Which of the windows, given the ids each holds, is the folded one to
+    /// hover: the first showing the reveal host but not the meeting probe.
+    /// -1 when none is.
+    /// </summary>
+    internal static int PickRevealHost(IReadOnlyList<IReadOnlyCollection<string>> windows, string hostId, string probe)
+    {
+        for (var i = 0; i < windows.Count; i++)
+        {
+            if (windows[i].Contains(hostId) && !windows[i].Contains(probe)) return i;
+        }
+        return -1;
+    }
+
+    private string[]? _scopedIds;
+
+    /// <summary>
+    /// What Teams' other windows hold of <see cref="ScopedIds"/>, for the
+    /// snapshot in progress; built the first time a scoped control asks, and
+    /// null outside a snapshot.
+    ///
+    /// One walk of each window answers all of them. Searching for each id on
+    /// its own walked every other window - the chat window alone about 180 ms
+    /// a time, measured - three times over while sharing, and the miss each
+    /// left behind was trusted for five seconds, which is what kept the
+    /// Annotate key dark for up to eight seconds after a press. Measured live,
+    /// one walk for all of them cost 155 ms on the chat window.
+    /// </summary>
+    private List<(AutomationElement Window, Dictionary<string, AutomationElement> Found)>? _elsewhere;
+
+    private List<(AutomationElement Window, Dictionary<string, AutomationElement> Found)> OtherWindows(AutomationElement win)
+    {
+        if (_elsewhere is not null) return _elsewhere;
+
+        var ids = _scopedIds ??= ScopedIds(_config.Controls, _config.MeetingProbeAutomationId);
+        var windows = new List<(AutomationElement, Dictionary<string, AutomationElement>)>();
+        foreach (var scope in SearchScopes(win))
+        {
+            if (Equals(scope, win)) continue;
+            var found = new Dictionary<string, AutomationElement>(StringComparer.Ordinal);
+            if (ids.Length > 0)
+            {
+                try
+                {
+                    var hits = scope.FindAllDescendants(cf =>
+                    {
+                        FlaUI.Core.Conditions.ConditionBase condition = cf.ByAutomationId(ids[0]);
+                        for (var i = 1; i < ids.Length; i++) condition = condition.Or(cf.ByAutomationId(ids[i]));
+                        return condition;
+                    });
+                    foreach (var el in hits)
+                    {
+                        try
+                        {
+                            var id = el.Properties.AutomationId.ValueOrDefault ?? "";
+                            if (id.Length > 0) found.TryAdd(id, el);
+                        }
+                        catch { }
+                    }
+                }
+                catch { /* window closed mid-walk */ }
+            }
+            windows.Add((scope, found));
+        }
+
+        _profile?.Mark("elsewhere");
+        return _elsewhere = windows;
+    }
+
+    /// <summary>
+    /// A scoped control's element in the meeting window or, failing that, in
+    /// Teams' other windows. Outside a snapshot it searches live.
+    /// </summary>
+    private AutomationElement? FindElsewhere(AutomationElement win, string automationId)
+    {
+        if (string.IsNullOrEmpty(automationId)) return null;
+        if (_index is null) return FindAnywhere(win, automationId);
+        if (_index.TryGetValue(automationId, out var local)) return local;
+        foreach (var (_, found) in OtherWindows(win))
+        {
+            if (found.TryGetValue(automationId, out var el)) return el;
+        }
+        return null;
     }
 
     /// <summary>
@@ -1861,30 +1973,26 @@ public sealed partial class TeamsClient : IDisposable
     /// meeting probe. Null when the control names none or no such window is
     /// open.
     ///
-    /// A snapshot asks on every poll while sharing, so the window found is
-    /// remembered and a miss is trusted like any other. A press asks for a
-    /// fresh answer.
+    /// A snapshot answers from the one walk of the other windows it already
+    /// makes; a press searches afresh, since it is about to act on the answer.
     /// </summary>
     private AutomationElement? FindRevealHost(AutomationElement win, ControlSpec spec, bool fresh = false)
     {
         var hostId = spec.RevealHostAutomationId;
         if (string.IsNullOrEmpty(hostId)) return null;
 
-        var key = $"reveal:{hostId}";
-        if (_cache.TryGetValue(key, out var cached) && IsAlive(cached) && IsRevealHost(cached, hostId!)) return cached;
-        _cache.Remove(key);
-
-        if (!fresh && _missingUntil.TryGetValue(key, out var until) && Environment.TickCount64 < until) return null;
+        if (!fresh && _index is not null)
+        {
+            var windows = OtherWindows(win);
+            var pick = PickRevealHost(windows.Select(w => (IReadOnlyCollection<string>)w.Found.Keys).ToList(),
+                hostId!, _config.MeetingProbeAutomationId);
+            return pick < 0 ? null : windows[pick].Window;
+        }
 
         foreach (var scope in SearchScopes(win))
         {
-            if (Equals(scope, win) || !IsRevealHost(scope, hostId!)) continue;
-            _cache[key] = scope;
-            _missingUntil.Remove(key);
-            return scope;
+            if (!Equals(scope, win) && IsRevealHost(scope, hostId!)) return scope;
         }
-
-        _missingUntil[key] = Environment.TickCount64 + MissingRecheckMs;
         return null;
     }
 
@@ -1937,6 +2045,24 @@ public sealed partial class TeamsClient : IDisposable
     /// Teams window - a deck moved out by "Pop out" - waits for the recheck.
     /// </summary>
     private const int MissingRecheckMs = 5_000;
+
+    /// <summary>
+    /// Whether a press on this control shows its result in another Teams
+    /// window, some seconds later: annotation opens its layer about 3 s after
+    /// the press, and nothing in the meeting window changes to say so.
+    /// </summary>
+    internal static bool ShowsResultElsewhere(ControlSpec spec) =>
+        !string.IsNullOrEmpty(spec.OtherWindowsWhile) && !string.IsNullOrEmpty(spec.ActiveWhenPresentAutomationId);
+
+    /// <summary>
+    /// True for a while after such a press, so the worker looks again every
+    /// second rather than at the meeting poll. At the meeting poll the key lit
+    /// up to eight seconds after the press.
+    /// </summary>
+    public bool AwaitingResult => Environment.TickCount64 < _resultExpectedUntil;
+
+    private long _resultExpectedUntil;
+    private const int ResultWatchMs = 10_000;
 
     /// <summary>When each absent element may be looked for again.</summary>
     private readonly Dictionary<string, long> _missingUntil = new();
@@ -2812,6 +2938,7 @@ public sealed partial class TeamsClient : IDisposable
             finally
             {
                 _index = null;
+                _elsewhere = null;
                 _gridPresent = null;
                 _directGrid = null;
                 stages?.Report("snapshot");
@@ -3005,7 +3132,7 @@ public sealed partial class TeamsClient : IDisposable
 
             var el = ResolveControl(key, spec);
             if (el is null && elsewhere && !string.IsNullOrEmpty(spec.AutomationId))
-                el = FindAnywhere(win, spec.AutomationId);
+                el = FindElsewhere(win, spec.AutomationId);
             if (el is null)
             {
                 // Out of sight in a folded window a press can open is still
@@ -3883,7 +4010,12 @@ public sealed partial class TeamsClient : IDisposable
         {
             if (jump) return GoToSlide(arg);
             if (timer) return DriveTimer(target, invocationDeadline);
-            return ink ? AdjustInk(target, arg) : InvokeCore(target, spec!, arg, invocationDeadline);
+            if (ink) return AdjustInk(target, arg);
+
+            var result = InvokeCore(target, spec!, arg, invocationDeadline);
+            if (result.ok && ShowsResultElsewhere(spec!))
+                _resultExpectedUntil = Environment.TickCount64 + ResultWatchMs;
+            return result;
         }
         finally
         {

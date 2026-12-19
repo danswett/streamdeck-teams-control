@@ -120,4 +120,56 @@ public class ScopedControlTests
         // click somewhere unrelated in the meeting.
         Assert.Equal(inside, InputPoster.IsInside(100, 50, x, y));
     }
+
+    [Fact]
+    public void One_walk_of_the_other_windows_covers_every_scoped_control()
+    {
+        // Recording's indicator, annotation's button and layer, and the folded
+        // bar's Stop sharing - plus the probe that tells that bar from the
+        // compact view. Recording's menu item is reached through its menu, and
+        // unscoped controls are never searched for out there.
+        var ids = TeamsClient.ScopedIds(Defaults.Config().Controls, "microphone-button");
+
+        Assert.Equal(
+            new[] { "annotation-button", "annotationClickThroughButton", "microphone-button", "recording-indicator-custom", "share-button" },
+            ids.Order().ToArray());
+        Assert.DoesNotContain("roster-button", ids);
+    }
+
+    [Fact]
+    public void The_probe_is_only_searched_for_elsewhere_when_a_reveal_host_needs_it()
+    {
+        var controls = new Dictionary<string, ControlSpec>
+        {
+            ["x"] = new() { AutomationId = "x-button", OtherWindowsWhile = "share" },
+            ["y"] = new() { AutomationId = "y-button" }
+        };
+
+        Assert.Equal(new[] { "x-button" }, TeamsClient.ScopedIds(controls, "probe"));
+    }
+
+    [Fact]
+    public void The_folded_sharing_bar_is_the_window_with_Stop_sharing_but_no_microphone()
+    {
+        // As captured live: the compact view shows both, the chat window
+        // neither, and the folded bar only Stop sharing.
+        IReadOnlyCollection<string> compact = new[] { "microphone-button", "share-button" };
+        IReadOnlyCollection<string> chat = Array.Empty<string>();
+        IReadOnlyCollection<string> folded = new[] { "share-button" };
+
+        Assert.Equal(2, TeamsClient.PickRevealHost(new[] { compact, chat, folded }, "share-button", "microphone-button"));
+        // Unfolded, it shows the microphone too and needs no hovering.
+        Assert.Equal(-1, TeamsClient.PickRevealHost(new[] { compact, chat, compact }, "share-button", "microphone-button"));
+    }
+
+    [Fact]
+    public void Only_a_press_whose_result_lands_in_another_window_speeds_up_the_poll()
+    {
+        var controls = Defaults.Config().Controls;
+        Assert.True(TeamsClient.ShowsResultElsewhere(controls["annotate"]));
+        Assert.True(TeamsClient.ShowsResultElsewhere(controls["record"]));
+        // Presence-based, but read in the meeting window at the next snapshot.
+        Assert.False(TeamsClient.ShowsResultElsewhere(controls["ppt-grid"]));
+        Assert.False(TeamsClient.ShowsResultElsewhere(controls["mute"]));
+    }
 }

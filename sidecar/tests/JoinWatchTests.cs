@@ -135,6 +135,18 @@ public class PollIntervalTests
         Assert.Equal(500, intervals.Next(inkFlyoutOpen: true, inMeeting: true, chasing: false, awaitingJoin: false));
     }
 
+    [Fact]
+    public void Looks_every_second_in_a_meeting_while_a_press_result_is_expected()
+    {
+        var intervals = PollIntervals.For(700);
+
+        Assert.Equal(1000, intervals.Next(false, inMeeting: true, chasing: false, awaitingJoin: false, awaitingResult: true));
+        Assert.Equal(3000, intervals.Next(false, inMeeting: true, chasing: false, awaitingJoin: false, awaitingResult: false));
+        // An open ink flyout still wins, and outside a meeting nothing is awaited.
+        Assert.Equal(500, intervals.Next(true, inMeeting: true, chasing: false, awaitingJoin: false, awaitingResult: true));
+        Assert.Equal(15_000, intervals.Next(false, inMeeting: false, chasing: false, awaitingJoin: false, awaitingResult: true));
+    }
+
     [Theory]
     [InlineData(150, 1000)]
     [InlineData(1500, 1500)]

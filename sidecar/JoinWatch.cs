@@ -90,19 +90,20 @@ internal sealed class JoinWatch
 }
 
 /// <summary>How long the worker waits between looks in each situation; see Program.WorkerLoop.</summary>
-internal readonly record struct PollIntervals(int Meeting, int Idle, int Chase, int PreJoin, int InkFlyout)
+internal readonly record struct PollIntervals(int Meeting, int Idle, int Chase, int PreJoin, int InkFlyout, int Result)
 {
     public static PollIntervals For(int pollMs) => new(
         Meeting: Math.Max(pollMs, 3000),
         Idle: Math.Max(pollMs, 15_000),
         Chase: Math.Clamp(pollMs, 250, 600),
         PreJoin: Math.Clamp(pollMs, 1000, 2000),
-        InkFlyout: Math.Clamp(pollMs, 150, 500));
+        InkFlyout: Math.Clamp(pollMs, 150, 500),
+        Result: Math.Clamp(pollMs, 1000, 2000));
 
     /// <summary>The wait after a look that found these.</summary>
-    public int Next(bool inkFlyoutOpen, bool inMeeting, bool chasing, bool awaitingJoin) =>
+    public int Next(bool inkFlyoutOpen, bool inMeeting, bool chasing, bool awaitingJoin, bool awaitingResult = false) =>
         inkFlyoutOpen ? InkFlyout
-        : inMeeting ? Meeting
+        : inMeeting ? (awaitingResult ? Result : Meeting)
         : chasing ? Chase
         : awaitingJoin ? PreJoin
         : Idle;
