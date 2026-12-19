@@ -164,8 +164,9 @@ out.
 
 **The published listing is on 1.11.4**, updated on 2026-11-05. It includes
 1.11.2 and 1.11.3, which were released on GitHub but never submitted separately.
-1.11.5 was released on GitHub after that submission, so write the next
-submission's copy as the delta from 1.11.4.
+1.11.6 was submitted on 2026-11-05 and carries 1.11.5. If it has been published
+by the time 1.12.0 goes in, the 1.12.0 copy below is the whole delta; if not,
+paste 1.11.6's sections after it.
 
 Before 1.11.1, the listing served 1.11.0.17, the macOS test build, submitted by
 mistake in place of 1.11.0. It declared macOS only and could not be installed on
@@ -188,7 +189,37 @@ The first-release notes are kept further down for reference only — they descri
 the plugin from scratch, which is the right shape for a first publication and
 the wrong shape now.
 
-### Version 1.11.6 — the next submission
+### Version 1.12.0 — the next submission
+
+Two new meeting keys, Record Meeting and Annotate Screen (#65, #67, #74), both
+checked in a live meeting; faster detection of a meeting joined from the
+pre-join screen (#66, #73); and profile following that survives a rearranged
+or trimmed meeting profile and resumes by itself after a pause (#71, #72, #75).
+The description is unchanged: it has 18 characters of room, and its opening
+sentences are sized to the search snippet. The Marketplace package remains
+Windows-only.
+
+```
+New Record Meeting and Annotate Screen keys, faster meeting detection, and profile following that copes with your own layouts.
+
+**NEW KEYS**
+
+Record Meeting starts or stops recording from Teams' More menu and turns red while the meeting is being recorded or transcribed, whoever started it. Teams still asks you to confirm before it starts or stops.
+
+Annotate Screen starts or stops annotation while you share your screen or a window, and lights up while annotation is on. It opens Teams' folded sharing bar for you, so you do not have to hover over it.
+
+**MEETING DETECTION**
+
+Joining after a wait on the pre-join screen is picked up within about a second of Teams showing the meeting, instead of up to 15 seconds later.
+
+**PROFILE FOLLOWING**
+
+A bundled profile you have rearranged, or cut down to the few keys you use, keeps following across meetings. If following ever pauses, it resumes by itself as soon as the profile appears on the deck.
+
+macOS remains a preview download on GitHub. This Marketplace package is for Windows.
+```
+
+### Version 1.11.6 — submitted 2026-11-05
 
 Includes 1.11.5's language support, verifies German against the labels reported
 in #60, and carries #63's fix for following customized profiles across meetings.
