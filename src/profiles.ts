@@ -129,6 +129,20 @@ export function layoutSimilarity(placed: readonly string[], expected: readonly s
 }
 
 /**
+ * How much of what a deck shows comes from a layout: the share of the deck's
+ * Teams controls that the layout also has, or 0 when the deck shows none.
+ *
+ * Unlike {@link layoutSimilarity}, keys removed from the layout cost nothing.
+ * Trimming the meeting layout down to the few keys someone actually uses is as
+ * natural as rearranging it, and against the whole layout Mute, Camera and
+ * Leave out of thirteen scored 0.23, so following paused exactly as it did
+ * for a rearranged one (#71).
+ */
+export function layoutFit(placed: readonly string[], expected: readonly string[]): number {
+	return placed.length === 0 ? 0 : sharedControls(placed, expected) / placed.length;
+}
+
+/**
  * Breathing room between profile changes.
  *
  * switchToProfile resolves when the request is sent rather than when Stream
@@ -419,19 +433,23 @@ export class ProfileSwitcher {
 	 * An exact match is not required: a user who moves, adds or removes a key
 	 * still has the profile installed, and treating that as "not arrived" paused
 	 * following for every later meeting (#52, #71). Which controls are on the
-	 * deck decides it, not where they are. They must still make up at least
-	 * half of the request's and the deck's controls combined, and be closer to
-	 * the request than to any other bundled layout for that deck, so a deck
-	 * left showing the previous meeting layout behind an install prompt is
-	 * never mistaken for the new one.
+	 * deck decides it, not where they are, nor how many of the layout's were
+	 * removed. At least half of the deck's Teams controls must come from the
+	 * request, and the deck must be closer to the request than to any other
+	 * bundled layout for that deck, so a deck left showing the previous
+	 * meeting layout behind an install prompt is never mistaken for the new one.
 	 */
 	#recognizes(id: string, profile: string): boolean {
 		const expected = layouts[profile];
 		const device = [...streamDeck.devices].find((item) => item.id === id);
 		if (!expected || !device) return false;
 		const placed = this.#placed(id);
+		// Mostly made of this layout's controls, however many were removed...
+		if (layoutFit(placed, expected) < 0.5) return false;
+		// ...and more like it than the deck's other bundled layouts. On the
+		// larger decks the meeting layout's controls all reappear in the
+		// PowerPoint ones, so fit alone would take one for the other.
 		const score = layoutSimilarity(placed, expected);
-		if (score < 0.5) return false;
 		for (const base of [MEETING, ATTENDEE, PRESENTER]) {
 			const other = profilePath(base, device.type);
 			if (other === null || other === profile || !layouts[other]) continue;

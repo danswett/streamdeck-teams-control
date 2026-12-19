@@ -221,8 +221,9 @@ plugin.
 does not settle within nine seconds, automatic following pauses across meetings, reconnects
 and plugin restarts. The SDK cannot tell whether you cancelled an install or
 deleted a profile, so the plugin does not keep retrying. A bundled profile you
-have customized still counts as arrived as long as it keeps at least half of its
-controls, wherever you put them, so rearranging, adding or removing keys does not
+have customized still counts as arrived as long as at least half of the Teams
+keys on it come from that profile, wherever you put them, so rearranging it,
+removing keys down to the few you use, or adding a few of your own does not
 pause following.
 Your existing layouts and manual controls are left alone. A paused request is
 still handed back when the meeting ends. It is sent again only once the deck is
@@ -699,11 +700,12 @@ A few operational notes:
   may be hours. A second switch request meanwhile is refused with `Another
   operation is already in progress`. Each named request is saved before it is
   sent and cleared after the requested layout has remained recognizable and quiet
-  for 400 ms, or the user explicitly retries. Recognizable means the deck's plugin
-  controls (controller and action, wherever they are placed, leaving out Multi
-  Action members) and the bundled layout's share at least half of their combined
-  controls, and are closer to that layout than to the deck's other bundled
-  layouts, so a customized or rearranged profile still confirms (#52, #71) but the
+  for 400 ms, or the user explicitly retries. Recognizable means at least half of
+  the deck's plugin controls (controller and action, wherever they are placed,
+  leaving out Multi Action members) come from the bundled layout, however many of
+  its controls were removed, and the deck is closer to that layout than to the
+  deck's other bundled layouts, so a customized, rearranged or trimmed profile
+  still confirms (#52, #71) but the
   previous meeting layout left on screen behind an install prompt does not. The
   layout is checked again after reading settings, immediately before clearing the
   guard. If the layout does not settle within nine seconds, following pauses

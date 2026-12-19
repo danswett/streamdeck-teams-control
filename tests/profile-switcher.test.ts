@@ -99,7 +99,7 @@ function following(enabled: boolean): void {
 	}
 }
 
-function showLayout(device: string, profile?: string, arrangement: "bundled" | "rearranged" = "bundled"): void {
+function showLayout(device: string, profile?: string, arrangement: "bundled" | "rearranged" | "trimmed" = "bundled"): void {
 	for (const [id, action] of [...mocks.visible]) {
 		if (action.device.id !== device) continue;
 		mocks.visible.delete(id);
@@ -131,6 +131,13 @@ function showLayout(device: string, profile?: string, arrangement: "bundled" | "
 		for (let index = 1; index < keys.length; index++) {
 			Object.assign(keys[index], positions[index + 1 < keys.length ? index + 1 : 1]);
 		}
+	}
+	if (arrangement === "trimmed") {
+		// Cut down to the keys most people keep, dials and all the rest removed.
+		const kept = new Set(["mute", "camera", "leave"].map((name) => `com.bad-duck.teamscontrol.${name}`));
+		const remaining = placed.filter((item) => item.controllerType === "Keypad" && kept.has(item.manifestId));
+		if (remaining.length === 0) throw new Error(`${profile} has none of the trimmed keys`);
+		placed.splice(0, placed.length, ...remaining);
 	}
 	for (const { manifestId, controllerType, column, row } of placed) {
 		const action: VisibleAction = {
@@ -736,6 +743,30 @@ describe("automatic profile installation policy", () => {
 		expect(mocks.global.pptProfilePending).toBeUndefined();
 		expect(mocks.warn).not.toHaveBeenCalled();
 	});
+
+	it.each([0, 1, 2, 7, 9, 13])(
+		"keeps following a meeting profile trimmed to Mute, Camera and Leave on device type %s (#71)",
+		async (type) => {
+			mocks.devices[0].type = type;
+			mocks.switch.mockImplementation(async (device: string, profile?: string) => {
+				showLayout(device, profile, "trimmed");
+			});
+			await start();
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(mocks.global.pptProfilePending).toBeUndefined();
+			await change({ inMeeting: false });
+			await vi.advanceTimersByTimeAsync(5000);
+			await change({ inMeeting: true });
+			await vi.advanceTimersByTimeAsync(10_000);
+			await change({ inMeeting: false });
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(mocks.switch.mock.calls).toEqual([
+				["deck", profilePath(MEETING, type)], ["deck"], ["deck", profilePath(MEETING, type)], ["deck"]
+			]);
+			expect(mocks.global.pptProfilePending).toBeUndefined();
+			expect(mocks.warn).not.toHaveBeenCalled();
+		}
+	);
 
 	it("keeps following a rearranged profile in every meeting and hands it back each time (#71)", async () => {
 		mocks.switch.mockImplementation(async (device: string, profile?: string) => {
