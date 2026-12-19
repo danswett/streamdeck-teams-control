@@ -147,7 +147,7 @@ function thumbnail(): string {
 	);
 
 	body += `<text x="${W / 2}" y="810" fill="${MUTED}" font-family="${FONT}" font-size="30"
-		text-anchor="middle">Works while Teams is in the background &#183; Never sends keystrokes</text>`;
+		text-anchor="middle">Works while Teams is in the background &#183; Never types into your apps</text>`;
 
 	return canvas(W, H, body);
 }

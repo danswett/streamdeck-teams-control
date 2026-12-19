@@ -3,7 +3,7 @@
 	"Name": "Teams Meeting Controls",
 	"Version": "1.12.1.0",
 	"Author": "Bad Duck Software",
-	"Description": "Control Microsoft Teams meetings and PowerPoint Live from your Stream Deck: mute, camera, raise hand, reactions, blur, recording, slide navigation and drawing tools. Every key shows the real state. Teams never needs focus, and no keystrokes are sent.",
+	"Description": "Control Microsoft Teams meetings and PowerPoint Live from your Stream Deck: mute, camera, raise hand, reactions, blur, recording, slide navigation and drawing tools. Every key shows the real state. Teams never needs focus, and nothing is typed into the app you are using.",
 	"Category": "Teams Meeting Controls",
 	"CategoryIcon": "imgs/plugin/category-icon",
 	"Icon": "imgs/plugin/marketplace",

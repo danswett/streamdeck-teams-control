@@ -192,5 +192,58 @@ internal static class InputPoster
         return root != IntPtr.Zero && PostMessage(root, WM_ACTIVATE, (IntPtr)WA_INACTIVE, IntPtr.Zero);
     }
 
+    private const int WA_ACTIVE = 1;
+    private const uint WM_SETFOCUS = 0x0007;
+    private const uint WM_KEYDOWN = 0x0100;
+    private const uint WM_KEYUP = 0x0101;
+    private const int VK_ESCAPE = 0x1B;
+
+    /// <summary>Lets the posted activation and focus land before the key.</summary>
+    private const int FocusSettleMs = 100;
+
+    /// <summary>Lets the key be handled before the window is deactivated again.</summary>
+    private const int KeySettleMs = 150;
+
+    /// <summary>
+    /// Sends Escape to a background Chromium window without bringing it
+    /// forward: a posted activation and focus so the key is routed to the
+    /// page, the key itself, then a posted deactivation. Messages only; the
+    /// real foreground window is never changed.
+    ///
+    /// Escape posted on its own is ignored by a background window (#20), so
+    /// the activation is what makes it land. <paramref name="stillWanted"/> is
+    /// asked again just before the key goes, after the focus has settled, and
+    /// the key is skipped if it says no - the window is deactivated again
+    /// either way.
+    /// </summary>
+    public static bool TryPostEscapeWhile(IntPtr renderWidget, Func<bool> stillWanted)
+    {
+        if (renderWidget == IntPtr.Zero || !IsWindow(renderWidget)) return false;
+        var root = GetAncestor(renderWidget, GA_ROOT);
+        if (root == IntPtr.Zero) return false;
+
+        PostMessage(root, WM_ACTIVATE, (IntPtr)WA_ACTIVE, IntPtr.Zero);
+        PostMessage(renderWidget, WM_SETFOCUS, IntPtr.Zero, IntPtr.Zero);
+        Thread.Sleep(FocusSettleMs);
+
+        var sent = false;
+        if (stillWanted())
+        {
+            PostMessage(renderWidget, WM_KEYDOWN, (IntPtr)VK_ESCAPE, KeyLParam(down: true));
+            sent = PostMessage(renderWidget, WM_KEYUP, (IntPtr)VK_ESCAPE, KeyLParam(down: false));
+            Thread.Sleep(KeySettleMs);
+        }
+
+        PostMessage(root, WM_ACTIVATE, (IntPtr)WA_INACTIVE, IntPtr.Zero);
+        return sent;
+    }
+
+    /// <summary>
+    /// The lParam of a posted Escape: repeat count 1 and scan code 1, plus for
+    /// a key-up the previous-state and transition bits.
+    /// </summary>
+    internal static IntPtr KeyLParam(bool down) =>
+        down ? (IntPtr)0x00010001 : unchecked((IntPtr)(long)0xC0010001u);
+
     private static IntPtr MakeLParam(int x, int y) => (IntPtr)((y << 16) | (x & 0xFFFF));
 }
