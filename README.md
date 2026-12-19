@@ -1363,7 +1363,9 @@ PowerPoint Live's flyouts and filmstrip, and camera selection, were written
 against the Windows tree and are unconfirmed on a Mac; see
 [sidecar-macos/README.md](sidecar-macos/README.md). Slide thumbnails need
 macOS 14. Still missing: `AXObserver` (the sidecar polls), camera video
-preferences, and Direct mode. Tracking:
+preferences, and Direct mode. **Annotate Screen** opens Teams' folded sharing
+bar by posting a mouse move into it, which macOS cannot do without moving the
+pointer, so on a Mac that key works only while the bar is already open. Tracking:
 [#4](https://github.com/danswett/streamdeck-teams-control/issues/4).
 
 **The manifest does not declare macOS**, so Stream Deck will not install this on
