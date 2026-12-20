@@ -162,12 +162,18 @@ listing rather than a first publication. Use the version notes below; they
 describe what changed, which is what an existing user opens the listing to find
 out.
 
-**The published listing is on 1.11.4**, updated on 2026-11-05. It includes
-1.11.2 and 1.11.3, which were released on GitHub but never submitted separately.
-1.11.6 was submitted on 2026-11-05 and carries 1.11.5. If it has been published
-by the time 1.14.0 goes in, the 1.14.0 copy below is the whole delta; if not,
-paste 1.11.6's sections after it. 1.12.0, 1.12.1 and 1.13.0 were released on
-GitHub and never submitted; 1.14.0 carries them.
+**The published listing is on 1.11.6**, published 2026-11-06 and carrying 1.11.5;
+1.11.4 before it included 1.11.2 and 1.11.3. So the 1.14.0 copy below is the
+whole delta. 1.12.0, 1.12.1 and 1.13.0 were released on GitHub and never
+submitted; 1.14.0 carries them.
+
+**Maker Console paused submissions for the holidays** (seen 2026-12-19: a
+"Holiday closure" banner, and Create version disabled), reopening in the new
+year. 1.14.0 is ready to go in then: upload the package attached to the
+[v1.14.0 release](https://github.com/danswett/streamdeck-teams-control/releases/tag/v1.14.0),
+paste the 1.14.0 notes, and replace the description on the General tab with the
+one below - the published copy still says "No keystrokes are sent", which stops
+being true with 1.14.0.
 
 Before 1.11.1, the listing served 1.11.0.17, the macOS test build, submitted by
 mistake in place of 1.11.0. It declared macOS only and could not be installed on
