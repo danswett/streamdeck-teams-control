@@ -4023,8 +4023,16 @@ public sealed partial class TeamsClient : IDisposable
 
         // Direct mode runs first when it is available. It is deliberately
         // outside the focus guard below: evaluating script in the page never
-        // activates the Teams window, so there is no focus to put back.
-        if (TryDirect(target, spec, arg, jump, timer, ink, invocationDeadline) is { } handled) return handled;
+        // activates the Teams window, so there is no focus to put back. Its
+        // menu walk still moves the keyboard inside the page, though, so a
+        // chat draft gets its caret back the same way the UI Automation path
+        // gives it back.
+        var typingIn = !string.IsNullOrEmpty(spec?.Menu) ? TextFocus() : null;
+        if (TryDirect(target, spec, arg, jump, timer, ink, invocationDeadline) is { } handled)
+        {
+            RestoreTextFocus(typingIn);
+            return handled;
+        }
 
         // Chromium activates the Teams window when a control is invoked, so the
         // window that had focus is put back afterwards.
@@ -4732,7 +4740,23 @@ public sealed partial class TeamsClient : IDisposable
             if (el is null) return (false, $"control '{target}' not found");
             if (!SafeEnabled(el)) return (false, $"control '{target}' is disabled");
 
+            var typingAt = widget == _renderWidget && !spec.MayOpenDialog ? TextFocus() : null;
             if (!PressIn(widget, el)) return (false, $"could not invoke '{target}'");
+
+            // A click on a toolbar button gives it the keyboard, measured on
+            // mute: a chat draft lost it to "Unmute mic". Given back only when
+            // the keyboard is on the button that was pressed; a press that opens
+            // something - the share tray, the chat pane - has moved it there on
+            // purpose, and taking it away would close what just opened.
+            if (typingAt is not null)
+            {
+                var pressedEl = el;
+                DeferCleanup(() =>
+                {
+                    Thread.Sleep(TextFocusSettleMs);
+                    if (HasKeyboard(pressedEl)) RestoreTextFocus(typingAt);
+                });
+            }
 
             // A press in another window - Teams' sharing bar - leaves it holding
             // focus inside, so it stays unfolded over the shared screen until
@@ -4776,6 +4800,12 @@ public sealed partial class TeamsClient : IDisposable
         // Captured before opening: once the flyout is up, Teams removes the
         // toolbar from the tree and the host can no longer be located.
         var hostPoint = CenterOf(host);
+
+        // Opening a flyout takes the keyboard from whatever had it, and closing
+        // one leaves it on the menu button: a half-written chat message lost
+        // its cursor to every menu key. Chromium keeps a text box's caret and
+        // selection while it is unfocused, so focusing it again is all it takes.
+        var typingIn = TextFocus();
 
         var stages = new StageLog();
         if (!ExpandMenu(host)) return (false, $"could not open menu '{spec.Menu}'");
@@ -4859,6 +4889,7 @@ public sealed partial class TeamsClient : IDisposable
             // the setting, and reading it there recorded blur as on at the
             // moment it was turned off, so the key stayed lit.
             var wasChecked = IsChecked(item);
+            var askedFor = item;
 
             // Radio-style menus need the "off" entry to undo the selection.
             // Without one, pressing the item again would change nothing and
@@ -4897,6 +4928,18 @@ public sealed partial class TeamsClient : IDisposable
             if (!Press(item)) return (false, $"could not invoke item for '{target}'");
             pressed = true;
             stages.Mark("click");
+
+            // A switch in a flyout - High fidelity music mode - ignores a
+            // posted click, measured: the click lands on it and it stays put.
+            // So a toggle the click did not move is toggled through UI
+            // Automation, and its state is only recorded once Teams shows it.
+            if (wasChecked.HasValue && ReferenceEquals(item, askedFor) && !ToggledFrom(item, wasChecked.Value))
+            {
+                Console.Error.WriteLine($"'{target}' did not change on a click; toggling it through UI Automation");
+                if (!TryToggle(item) || !ToggledFrom(item, wasChecked.Value))
+                    return (false, $"Teams did not change '{target}'");
+                stages.Mark("toggle");
+            }
 
             if (wasChecked.HasValue) _lastStates[target] = !wasChecked.Value;
 
@@ -4968,9 +5011,124 @@ public sealed partial class TeamsClient : IDisposable
 
                 DismissFlyout(win, anchor, host, hostPoint, spec.Menu);
                 stages.Mark("dismiss");
+                RestoreTextFocus(typingIn);
                 stages.ReportIfSlow(target, SlowFlyoutMs);
             });
         }
+    }
+
+    /// <summary>
+    /// The text box the keyboard is in, with its caret and selection, when
+    /// Teams is in front: the only case in which someone can be typing in Teams
+    /// while pressing a key.
+    /// </summary>
+    private TextFocusState? TextFocus()
+    {
+        if (!FocusGuard.IsTeamsInFront()) return null;
+        try
+        {
+            var focused = _automation.FocusedElement();
+            if (focused is null || !IsTextEntry(SafeControlType(focused))) return null;
+            return new TextFocusState(focused, ReadSelection(focused));
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Puts the keyboard back in the text box it was taken from, unless it has
+    /// since moved to another one or Teams is no longer in front: either way
+    /// the user has gone somewhere else, and following them is not this job.
+    ///
+    /// Focusing alone brings the caret back only when nothing clicked into the
+    /// page meanwhile; the posted clicks that close a flyout reset it to the
+    /// start. So the selection is put back too, by offset, and only while the
+    /// text is what it was - a changed draft means the offsets no longer mean
+    /// anything. Verified live on the meeting chat box, through both UI
+    /// Automation and Direct mode.
+    /// </summary>
+    private void RestoreTextFocus(TextFocusState? saved)
+    {
+        if (saved is null || !FocusGuard.IsTeamsInFront()) return;
+        try
+        {
+            var now = _automation.FocusedElement();
+            var stillThere = now is not null && Equals(now, saved.Element);
+            if (!stillThere && now is not null && IsTextEntry(SafeControlType(now))) return;
+            if (!stillThere) saved.Element.Focus();
+
+            if (saved.Selection is not { } sel) return;
+            if (DocumentText(saved.Element) != sel.Text) return;
+            var current = ReadSelection(saved.Element);
+            if (current is { } now2 && now2.Start == sel.Start && now2.Length == sel.Length) return;
+            SelectRange(saved.Element, sel.Start, sel.Length);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"could not put the keyboard back in the text box: {ex.Message}");
+        }
+    }
+
+    /// <summary>A text box with what it held and where its selection was.</summary>
+    private sealed record TextFocusState(AutomationElement Element, TextSelection? Selection);
+
+    internal readonly record struct TextSelection(string Text, int Start, int Length);
+
+    /// <summary>
+    /// The text box's content and its first selection as offsets into it; null
+    /// when the box offers no text pattern or its selection lies outside it.
+    /// </summary>
+    private static TextSelection? ReadSelection(AutomationElement el)
+    {
+        try
+        {
+            var text = el.Patterns.Text.PatternOrDefault;
+            if (text is null) return null;
+            var doc = text.DocumentRange;
+            var ranges = text.GetSelection();
+            if (ranges is null || ranges.Length == 0) return null;
+            var range = ranges[0];
+            if (range.CompareEndpoints(TextPatternRangeEndpoint.Start, doc, TextPatternRangeEndpoint.Start) < 0 ||
+                range.CompareEndpoints(TextPatternRangeEndpoint.End, doc, TextPatternRangeEndpoint.End) > 0)
+                return null;
+            var before = doc.Clone();
+            before.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+            return new TextSelection(doc.GetText(-1), before.GetText(-1).Length, range.GetText(-1).Length);
+        }
+        catch { return null; }
+    }
+
+    private static string? DocumentText(AutomationElement el)
+    {
+        try { return el.Patterns.Text.PatternOrDefault?.DocumentRange.GetText(-1); }
+        catch { return null; }
+    }
+
+    private static void SelectRange(AutomationElement el, int start, int length)
+    {
+        var doc = el.Patterns.Text.Pattern.DocumentRange;
+        var range = doc.Clone();
+        range.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
+        range.MoveEndpointByUnit(TextPatternRangeEndpoint.End, TextUnit.Character, start + length);
+        range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, start);
+        range.Select();
+    }
+
+    /// <summary>A control someone types into: Teams' chat and search boxes are Edit.</summary>
+    internal static bool IsTextEntry(ControlType? type) => type == ControlType.Edit;
+
+    /// <summary>How long a posted click is given to move the keyboard before it is looked at.</summary>
+    private const int TextFocusSettleMs = 150;
+
+    private static bool HasKeyboard(AutomationElement el)
+    {
+        try { return el.Properties.HasKeyboardFocus.ValueOrDefault; }
+        catch { return false; }
+    }
+
+    private static ControlType? SafeControlType(AutomationElement el)
+    {
+        try { return el.Properties.ControlType.ValueOrDefault; }
+        catch { return null; }
     }
 
     /// <summary>
@@ -5048,6 +5206,39 @@ public sealed partial class TeamsClient : IDisposable
         }
         catch { }
         return null;
+    }
+
+    /// <summary>How long a toggle has to show the change a press made.</summary>
+    private const int ToggleConfirmMs = 600;
+
+    /// <summary>
+    /// Whether a toggle moved off <paramref name="was"/> within
+    /// <see cref="ToggleConfirmMs"/>. One that can no longer be read - its menu
+    /// closed on the click, as most do - counts as moved: there is nothing left
+    /// to second-guess, and the old behaviour stands.
+    /// </summary>
+    private static bool ToggledFrom(AutomationElement el, bool was)
+    {
+        var deadline = Environment.TickCount64 + ToggleConfirmMs;
+        while (true)
+        {
+            var now = IsChecked(el);
+            if (now is null || now.Value != was) return true;
+            if (Environment.TickCount64 >= deadline) return false;
+            Thread.Sleep(PopupScanIntervalMs);
+        }
+    }
+
+    private static bool TryToggle(AutomationElement el)
+    {
+        try
+        {
+            var toggle = el.Patterns.Toggle.PatternOrDefault;
+            if (toggle is null) return false;
+            toggle.Toggle();
+            return true;
+        }
+        catch { return false; }
     }
 
     /// <summary>

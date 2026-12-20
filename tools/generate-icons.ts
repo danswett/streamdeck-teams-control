@@ -25,6 +25,7 @@ const ACTIONS: Record<string, { glyph: string; danger?: boolean }> = {
 	"camera-swap": { glyph: "cameraSwap" },
 	"direct-mode": { glyph: "directMode" },
 	blur: { glyph: "blur" },
+	"music-mode": { glyph: "music" },
 	share: { glyph: "share" },
 	chat: { glyph: "chat" },
 	people: { glyph: "people" },

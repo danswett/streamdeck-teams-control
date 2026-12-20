@@ -140,6 +140,18 @@ public static class Defaults
                 MenuItemOffName = @"^\s*no\s+background\s+effect\s*$"
             },
 
+            // A switch inside the audio options flyout, there only once "Display
+            // in the microphone dropdown menu" is ticked under High fidelity
+            // music mode in Teams' device settings. Its id is generated, so it
+            // is found by name, which is English. Its Toggle state is read each
+            // time the flyout is open for a press. Checked in a live meeting on
+            // Teams 26345.300.5497.6982, 2026-12-19.
+            ["music-mode"] = new()
+            {
+                Menu = "audio-button-configure",
+                MenuItemName = @"^\s*high\s+fidelity\s+music\s+mode\s*$"
+            },
+
             // ---- PowerPoint Live ----
             // The slide-show surface is an embedded document, not part of the
             // meeting toolbar, so none of these exist unless a deck is being

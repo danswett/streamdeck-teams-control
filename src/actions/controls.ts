@@ -145,6 +145,23 @@ export class BlurAction extends TeamsAction {
 	}
 }
 
+/**
+ * High fidelity music mode, a switch in Teams' audio options flyout. Like
+ * blur, its state can only be read while that flyout is open, so the key
+ * learns it from each press and stays white until the first one.
+ */
+@action({ UUID: "com.bad-duck.teamscontrol.music-mode" })
+export class MusicModeAction extends TeamsAction {
+	protected override targetFor(): string {
+		return "music-mode";
+	}
+
+	protected override draw(state: TeamsState): string {
+		if (!usable(state, "music-mode")) return renderGlyph("music", "unavailable");
+		return renderGlyph("music", state.states["music-mode"] ? "accent" : "on");
+	}
+}
+
 @action({ UUID: "com.bad-duck.teamscontrol.share" })
 export class ShareAction extends TeamsAction {
 	protected override targetFor(): string {

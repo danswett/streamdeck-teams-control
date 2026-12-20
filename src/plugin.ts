@@ -11,6 +11,7 @@ import {
 	ChatAction,
 	HandAction,
 	LeaveAction,
+	MusicModeAction,
 	MuteAction,
 	PeopleAction,
 	ReactApplauseAction,
@@ -72,6 +73,7 @@ streamDeck.actions.registerAction(new ReactApplauseAction());
 streamDeck.actions.registerAction(new ReactLaughAction());
 streamDeck.actions.registerAction(new ReactWowAction());
 streamDeck.actions.registerAction(new BlurAction());
+streamDeck.actions.registerAction(new MusicModeAction());
 streamDeck.actions.registerAction(new ShareAction());
 streamDeck.actions.registerAction(new ChatAction());
 streamDeck.actions.registerAction(new PeopleAction());

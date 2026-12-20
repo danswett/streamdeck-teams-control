@@ -52,6 +52,8 @@ const CONTROLS: Record<string, string> = {
 	// read as one action twice in the list. Fluent has no 28px inking tool, so
 	// this is the 24px one, normalized by viewBox like the list-only glyphs.
 	annotate: "inking_tool_24_filled",
+	// High fidelity music mode. Fluent's musical notes stop at the 24px tier.
+	music: "music_note_2_24_filled",
 	leave: "call_end_28_filled",
 	emoji: "emoji_28_filled",
 

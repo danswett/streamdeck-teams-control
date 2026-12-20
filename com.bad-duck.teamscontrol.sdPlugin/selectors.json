@@ -283,6 +283,17 @@
 			"menuItemName": "^\\s*standard\\s+blur\\s*$",
 			"menuItemOffName": "^\\s*no\\s+background\\s+effect\\s*$"
 		},
+		"music-mode": {
+			"$comment": [
+				"A switch in the audio options flyout, there only once 'Display in the",
+				"microphone dropdown menu' is ticked under High fidelity music mode in",
+				"Teams' device settings. Its id is generated, so it is found by name;",
+				"its Toggle state is read whenever the flyout is open for a press.",
+				"Checked in a live meeting on Teams 26345.300.5497.6982, 2026-12-19."
+			],
+			"menu": "audio-button-configure",
+			"menuItemName": "^\\s*high\\s+fidelity\\s+music\\s+mode\\s*$"
+		},
 
 		"ppt-prev": { "automationId": "prevSlideButton", "surface": "slideShow" },
 		"ppt-next": { "automationId": "nextSlideButton", "surface": "slideShow" },

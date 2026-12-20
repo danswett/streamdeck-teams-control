@@ -30,7 +30,9 @@ pressed something.
   Teams, so it stays right when you mute from the Teams window, a headset
   button, or anywhere else.
 - **Teams never needs focus.** Keep typing in your editor. Teams is never pulled
-  to the front and the cursor never moves.
+  to the front and the cursor never moves. Typing a chat message in Teams
+  itself? A key press leaves the message, its cursor and any selection where
+  they were, so you can keep typing.
 - **Nothing is typed into the app you are using.** No keystrokes reach whatever
   you happen to have open, so there is no window for a shortcut to land in the
   wrong place. The only key the plugin sends at all is an Escape posted straight
@@ -89,6 +91,7 @@ the same accessibility layer screen readers use.
 | **Raise Hand** | availability only | Lifts on press |
 | **React** — Like, Love, Applause, Laugh, Wow | availability only | Five actions, each animates on press |
 | **Background Blur** | availability only | |
+| **High Fidelity Music Mode** | on / off, once pressed | Needs "Display in the microphone dropdown menu" ticked under High fidelity music mode in Teams' device settings; English Teams only |
 | **Share Screen** | ✅ sharing / not | Opens the share tray |
 | **Chat** | availability only | Toggles the meeting chat pane |
 | **People** | availability only | Toggles the participant roster |
@@ -537,6 +540,12 @@ confirmation. The requested grid and confirmation dialog remain visible;
 Direct does not remove the hold-to-confirm safeguard. Controls matched by name,
 including blur, use the configured C# regex timeouts rather than running those
 patterns inside Teams.
+
+Some keys always use the accessibility path, with Direct mode on or off: Record
+Meeting (Teams answers it with a dialog of its own), Annotate Screen and the
+Annotate tool keys (they live in Teams windows other than the meeting page), and
+High Fidelity Music Mode (a switch matched by name). All of them were checked in
+a live meeting with Direct mode on.
 
 **Security tradeoff:** this is a Windows-only, unofficial Teams integration.
 The debugging port is **unauthenticated**: local programs that can reach it can
