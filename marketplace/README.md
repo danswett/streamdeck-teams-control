@@ -165,9 +165,9 @@ out.
 **The published listing is on 1.11.4**, updated on 2026-11-05. It includes
 1.11.2 and 1.11.3, which were released on GitHub but never submitted separately.
 1.11.6 was submitted on 2026-11-05 and carries 1.11.5. If it has been published
-by the time 1.13.0 goes in, the 1.13.0 copy below is the whole delta; if not,
-paste 1.11.6's sections after it. 1.12.0 and 1.12.1 were released on GitHub
-and never submitted; 1.13.0 carries them.
+by the time 1.14.0 goes in, the 1.14.0 copy below is the whole delta; if not,
+paste 1.11.6's sections after it. 1.12.0, 1.12.1 and 1.13.0 were released on
+GitHub and never submitted; 1.14.0 carries them.
 
 Before 1.11.1, the listing served 1.11.0.17, the macOS test build, submitted by
 mistake in place of 1.11.0. It declared macOS only and could not be installed on
@@ -190,40 +190,44 @@ The first-release notes are kept further down for reference only — they descri
 the plugin from scratch, which is the right shape for a first publication and
 the wrong shape now.
 
-### Version 1.13.0 — the next submission
+### Version 1.14.0 — the next submission
 
-Carries 1.12.0 and 1.12.1, both released on GitHub and never submitted: the
-Record Meeting and Annotate Screen keys (#65, #67, #74), faster detection of a
-meeting joined from the pre-join screen (#66, #73), profile following that
-survives a rearranged or trimmed meeting profile and resumes by itself after a
-pause (#71, #72, #75), and the Annotate follow-ups (#77). New in 1.13.0 itself:
-four Annotate tool keys - Laser Pointer, Pen, Highlighter and Eraser - that
-pick a drawing tool on a shared screen while annotation is on (#67, #81,
-checked live), and fewer Teams flashes when the plugin closes a Teams menu
-while Teams is in the background (#20, #80). The description changes in one
-sentence: #80 posts an Escape to Teams' own window, so "No keystrokes are sent"
-now reads "Nothing is typed into the app you are using". It is 1,466
-characters, and its opening sentences, sized to the search snippet, are
-unchanged. The Marketplace package remains Windows-only.
+Carries 1.12.0, 1.12.1 and 1.13.0, all released on GitHub and never submitted:
+the Record Meeting and Annotate Screen keys (#65, #67, #74) and their
+follow-ups (#77), the Annotate tool keys (#81), faster detection of a meeting
+joined from the pre-join screen (#66, #73), profile following that survives a
+rearranged or trimmed meeting profile (#71, #72, #75), and fewer Teams flashes
+(#20, #80). New in 1.14.0 itself (#83, rebuilt from #37 with its author
+credited): a High Fidelity Music Mode key, and a meeting-chat draft that keeps
+its cursor and selection through any key press, both checked live with Direct
+mode on and off. The description is as 1.13.0 left it: 1,466 characters, with
+"Nothing is typed into the app you are using" in place of "No keystrokes are
+sent". The Marketplace package remains Windows-only.
 
 ```
-New Record, Annotate and annotation tool keys, faster meeting detection, and profile following that copes with your own layouts.
+New Music Mode, Record, Annotate and drawing tool keys, a chat cursor that stays put, faster meeting detection, and profile following that copes with your own layouts.
 
 **NEW KEYS**
 
-Record Meeting starts or stops recording from Teams' More menu and turns red while the meeting is being recorded or transcribed, whoever started it. Teams still asks you to confirm before it starts or stops.
+Record Meeting starts or stops recording and turns red while the meeting is recorded or transcribed. Teams still asks you to confirm.
 
-Annotate Screen starts or stops annotation while you share your screen or a window, and lights up while annotation is on. It opens Teams' folded sharing bar for you and lets it fold away again afterwards.
+Annotate Screen starts or stops annotation while you share a screen or window, opening Teams' folded sharing bar for you.
 
-Annotate: Laser Pointer, Pen, Highlighter and Eraser pick a drawing tool while annotation is on. Each lights while its tool is in use, including one you pick in Teams.
+Annotate: Laser Pointer, Pen, Highlighter and Eraser pick a drawing tool while annotation is on, and light while their tool is in use.
+
+High Fidelity Music Mode turns Teams' music mode on or off. Tick "Display in the microphone dropdown menu" under it in Teams' device settings first.
+
+**TYPING IN TEAMS**
+
+A half-written chat message keeps its cursor and selection when you press a key.
 
 **MEETING DETECTION**
 
-Joining after a wait on the pre-join screen is picked up within about a second of Teams showing the meeting, instead of up to 15 seconds later.
+Joining after a wait on the pre-join screen is picked up within about a second.
 
 **PROFILE FOLLOWING**
 
-A bundled profile you have rearranged, or cut down to the few keys you use, keeps following across meetings. If following ever pauses, it resumes by itself as soon as the profile appears on the deck.
+A bundled profile you have rearranged or trimmed keeps following across meetings, and resumes by itself after a pause.
 
 **FEWER FLASHES**
 
@@ -232,7 +236,14 @@ Closing a Teams menu while Teams is in the background usually no longer brings T
 macOS remains a preview download on GitHub. This Marketplace package is for Windows.
 ```
 
-### Version 1.12.1 — released on GitHub, never submitted; 1.13.0 carries it
+### Version 1.13.0 — released on GitHub, never submitted; 1.14.0 carries it
+
+The Annotate tool keys - Laser Pointer, Pen, Highlighter and Eraser (#67, #81,
+checked live) - and fewer Teams flashes when the plugin closes a Teams menu
+while Teams is in the background (#20, #80), which changed one sentence of the
+description. It carried 1.12.0 and 1.12.1.
+
+### Version 1.12.1 — released on GitHub, never submitted; 1.14.0 carries it
 
 The Annotate follow-ups (#77, checked live): one search of Teams' other windows
 per check while sharing instead of three, the Annotate key following Teams
