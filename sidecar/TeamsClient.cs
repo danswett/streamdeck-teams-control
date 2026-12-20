@@ -5092,10 +5092,15 @@ public sealed partial class TeamsClient : IDisposable
                 return null;
             var before = doc.Clone();
             before.MoveEndpointByRange(TextPatternRangeEndpoint.End, range, TextPatternRangeEndpoint.Start);
-            return new TextSelection(doc.GetText(-1), before.GetText(-1).Length, range.GetText(-1).Length);
+            // Counted in what SelectRange moves by: Chromium steps a Character
+            // unit a whole grapheme at a time, so an emoji before the caret is
+            // one step, not the two to eleven UTF-16 units it takes up.
+            return new TextSelection(doc.GetText(-1), Graphemes(before.GetText(-1)), Graphemes(range.GetText(-1)));
         }
         catch { return null; }
     }
+
+    internal static int Graphemes(string text) => new System.Globalization.StringInfo(text).LengthInTextElements;
 
     private static string? DocumentText(AutomationElement el)
     {
