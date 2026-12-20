@@ -274,6 +274,10 @@ public enum Defaults {
                 menuItemName: #"^\s*standard\s+blur\s*$|Standardunschärfe|Standardblur"#,
                 menuItemOffName: #"^\s*no\s+background\s+effect\s*$|Kein Hintergrundeffekt"#
             ),
+            "music-mode": ControlSpec(
+                menu: "audio-button-configure",
+                menuItemName: #"^\s*high\s+fidelity\s+music\s+mode\s*$"#
+            ),
             "ppt-prev": ControlSpec(automationId: "prevSlideButton", surface: "slideShow"),
             "ppt-next": ControlSpec(automationId: "nextSlideButton", surface: "slideShow"),
             "ppt-grid": ControlSpec(

@@ -41,6 +41,9 @@ globalThis.ACTION_DESCRIPTIONS = {
 	"com.bad-duck.teamscontrol.blur":
 		"Turns background blur on or off. It sits in Teams' video options flyout, which the key opens and closes for you. That flyout cannot be read without opening it, so the key shows whatever your last press set.",
 
+	"com.bad-duck.teamscontrol.music-mode":
+		"Turns Teams' High fidelity music mode on or off from the audio options flyout. Teams only shows the switch there once you tick 'Display in the microphone dropdown menu' under High fidelity music mode in its device settings. The key lights while music mode is on; Teams only reveals the setting while that flyout is open, so the key learns it from your first press. If you were typing a chat message, the cursor stays where it was.",
+
 	"com.bad-duck.teamscontrol.share":
 		"Opens Teams' share tray, and stops sharing when you already are. The key follows the live state.",
 

@@ -189,6 +189,7 @@ const rowToControl = {
 	"Camera": "camera",
 	"Share Screen": "share",
 	"Background Blur": "blur",
+	"High Fidelity Music Mode": "music-mode",
 	"Chat": "chat",
 	"People": "people",
 	"Record Meeting": "record",

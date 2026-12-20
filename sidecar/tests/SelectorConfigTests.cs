@@ -1173,6 +1173,28 @@ public class SelectorConfigTests : IDisposable
         Assert.Equal("share", spec.OtherWindowsWhile);
     }
 
+    [Fact]
+    public void Music_mode_is_the_named_switch_in_the_audio_options_flyout()
+    {
+        var spec = Defaults.Config().Controls["music-mode"];
+
+        Assert.Equal("audio-button-configure", spec.Menu);
+        // The switch's id is generated per render, so it is matched by name -
+        // and only the switch, not the info button beside it or its neighbours.
+        Assert.Null(spec.MenuItemAutomationId);
+        Assert.Matches(spec.MenuItemRegex!, "High fidelity music mode");
+        Assert.DoesNotMatch(spec.MenuItemRegex!, "High fidelity music mode information");
+        Assert.DoesNotMatch(spec.MenuItemRegex!, "Noise suppression");
+        // Direct mode leaves name-matched items to UI Automation, which is
+        // where the switch's state is read and the chat caret is put back.
+        Assert.Null(DomActuator.BuildMenuWalk(spec, null));
+
+        var path = Path.Combine(FindRepoRoot(), "com.bad-duck.teamscontrol.sdPlugin", "selectors.json");
+        var shipped = Program.ParseConfig(File.ReadAllText(path))!.Controls["music-mode"];
+        Assert.Equal(spec.Menu, shipped.Menu);
+        Assert.Equal(spec.MenuItemName, shipped.MenuItemName);
+    }
+
     private static string FindRepoRoot()
     {
         var dir = AppContext.BaseDirectory;
